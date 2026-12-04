@@ -1,6 +1,6 @@
 import hashlib
 
-from django.db.models import Avg, Count, DecimalField, F, Prefetch
+from django.db.models import Avg, Count, DecimalField, F, Max, Min, Prefetch
 from django.db.models.functions import Coalesce, NullIf
 from rest_framework.exceptions import ValidationError
 from rest_framework.renderers import JSONRenderer
@@ -27,6 +27,8 @@ def record_queryset(*, details=False):
     percent = corrected["dry_matter_without_oil_pct"]
     analyses = ExperimentData.objects.annotate(
         parallel_count=Count("parallels"),
+        min_dry_matter_pct=Min("parallels__dry_matter_pct"),
+        max_dry_matter_pct=Max("parallels__dry_matter_pct"),
         avg_dry_residue_g=Avg("parallels__dry_residue_g"),
         final_dry_matter_pct=Avg("parallels__dry_matter_pct", default=F("reported_dry_matter_pct")),
         avg_dry_residue_without_oil_g=Avg(residue),

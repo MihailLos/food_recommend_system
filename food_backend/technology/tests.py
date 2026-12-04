@@ -80,3 +80,36 @@ class LossEconomicsTests(SimpleTestCase):
         rows, _ = self.metrics("100", "80", "0", "0", "0", "30")
         self.assertIsNone(rows["Сохранность сухих веществ"])
         self.assertIsNone(rows["Сырьевые затраты на килограмм готового продукта"])
+
+
+class RepeatabilityTests(SimpleTestCase):
+    def check(self, *values):
+        from .serializers import AnalysisSerializer
+
+        percents = list(map(Decimal, values))
+        analysis = SimpleNamespace(
+            parallel_count=len(percents),
+            min_dry_matter_pct=min(percents),
+            max_dry_matter_pct=max(percents),
+            final_dry_matter_pct=sum(percents) / len(percents),
+            ordered_parallels=[
+                SimpleNamespace(parallel_number=index, dry_matter_pct=percent)
+                for index, percent in enumerate(percents, start=1)
+            ],
+        )
+        return AnalysisSerializer().get_repeatability(analysis)
+
+    def test_nonadjacent_pair_can_exceed_limit(self):
+        check = self.check("14.0", "14.2", "14.4")
+        self.assertEqual(check["status"], "exceeded")
+        self.assertEqual(
+            {(p["first"], p["second"]): p["passed"] for p in check["pairs"]},
+            {(1, 2): True, (1, 3): False, (2, 3): True},
+        )
+        self.assertNotIn("accepted_mean_pct", check)
+
+    def test_accepted_pair_uses_protocol_rounding(self):
+        check = self.check("14.1", "14.2")
+        self.assertEqual(check["status"], "passed")
+        self.assertEqual(check["accepted_mean_pct"], "14.2")
+        self.assertEqual(self.check("14.1")["status"], "unavailable")

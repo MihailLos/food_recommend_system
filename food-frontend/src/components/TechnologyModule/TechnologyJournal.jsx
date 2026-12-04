@@ -11,6 +11,8 @@ const differenceFormatter = new Intl.NumberFormat("ru-RU", {
   signDisplay: "exceptZero",
 });
 
+const repeatabilityFormatter = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 12 });
+
 const comparisonLabels = {
   measured: "Измеренный результат",
   with_oil: "С учётом масла",
@@ -106,6 +108,39 @@ function ReferenceComparison({ comparison }) {
   );
 }
 
+function Repeatability({ check, usesOil, parallelCount }) {
+  if (!check || check.status === "unavailable") {
+    return <p className="technology-muted">Для проверки повторяемости нужны результаты как минимум двух параллелей.</p>;
+  }
+  const exceeded = check.status === "exceeded";
+  const limit = formatNumber(check.limit_pp);
+  const uncertainty = formatNumber(check.uncertainty_pp);
+  return (
+    <details className={`technology-repeatability technology-repeatability-${check.status}`} open>
+      <summary>Повторяемость{usesOil && " · с учётом масла"}</summary>
+      <p>{exceeded ? `Расхождение превышает предел повторяемости ${limit} п. п. Требуется повторное определение.`
+        : `Расхождение между любыми двумя измерениями укладывается в предел ${limit} п. п. по ГОСТ Р 54607.4-2015.`}</p>
+      <ul>
+        {(check.pairs ?? []).map((pair) => (
+          <li key={`${pair.first}-${pair.second}`}
+            className={pair.passed ? undefined : "technology-repeatability-exceeded"}>
+            № {pair.first} и № {pair.second} · |{repeatabilityFormatter.format(pair.first_pct)} − {repeatabilityFormatter.format(pair.second_pct)}| ={" "}
+            {repeatabilityFormatter.format(pair.difference_pp)} п. п. {pair.passed ? "≤" : ">"} {limit} п. п.
+          </li>
+        ))}
+      </ul>
+      {check.accepted_mean_pct != null ? (
+        <p>Результат по ГОСТ · <strong>({formatNumber(check.accepted_mean_pct)} ± {uncertainty}) %</strong> при P = 0,95</p>
+      ) : (
+        <>
+          <p>Границы абсолютной погрешности метода · ±{uncertainty} п. п. при P = 0,95</p>
+          {parallelCount > 2 && <small>Пункт 7.5.1 ГОСТ описывает проверку двух параллелей. Для этой серии показано сравнение всех пар.</small>}
+        </>
+      )}
+    </details>
+  );
+}
+
 function AnalysisResults({ record }) {
   const comparisons = new Map((record.reference_comparisons ?? []).map((comparison) => [comparison.analysis_id, comparison]));
   const groups = [
@@ -148,6 +183,7 @@ function AnalysisResults({ record }) {
               </details>
             </>
           )}
+          <Repeatability check={analysis.repeatability} usesOil={usesOil} parallelCount={analysis.parallel_count} />
           {comparisons.has(analysis.id) && <ReferenceComparison comparison={comparisons.get(analysis.id)} />}
         </div>
       ))}
@@ -242,10 +278,15 @@ function RecordRow({ record, onOpen, onEdit }) {
   const labelAnalysisStage = stagesWithAnalyses.length > 1 || stagesWithAnalyses.some(({ key }) =>
     !latestStages.some((latest) => latest.key === key),
   );
+  const checks = stagesWithAnalyses.flatMap(({ analyses }) => analyses.map(({ repeatability }) => repeatability?.status));
+  const exceeded = checks.includes("exceeded");
+  const passed = checks.length > 0 && checks.every((status) => status === "passed");
+  const rowStatus = exceeded ? "exceeded" : passed ? "passed" : null;
   return (
-    <tr>
+    <tr className={rowStatus ? `technology-repeatability-${rowStatus}` : undefined}>
       <th scope="row">
         <strong>{batch.product_name}</strong>
+        {rowStatus && <small>{exceeded ? "Превышен предел повторяемости" : "Расхождения в пределах повторяемости"}</small>}
         <small>{[`Партия №${batch.id}`, batch.sort_name, batch.source_place].filter(Boolean).join(" · ")}</small>
       </th>
       <td>{processing.length ? processing.join(", ") : "Без обработки"}</td>

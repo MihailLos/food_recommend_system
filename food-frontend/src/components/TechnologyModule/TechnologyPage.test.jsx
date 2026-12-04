@@ -253,3 +253,21 @@ test("saves the batch price and explains a calculated result in the open record"
   fireEvent.click(screen.getByLabelText("Формула: Потери сухих веществ"));
   expect(screen.getByText("18 − 15 ≈ 3 г")).toBeVisible();
 });
+
+test("marks the journal row and explains why parallels 1 and 3 exceed the limit", async () => {
+  const analysis = { ...record.analyses[0], parallel_count: 3, repeatability: {
+    status: "exceeded", limit_pp: "0.2", uncertainty_pp: "0.3",
+    pairs: [{ first: 1, second: 3, first_pct: "14.0", second_pct: "14.4", difference_pp: "0.4", passed: false }],
+  } };
+  const failedRecord = { ...record, analyses: [analysis] };
+  listTechnologyRecords.mockResolvedValue({ results: [failedRecord] });
+  getTechnologyRecord.mockResolvedValue(failedRecord);
+  render(<TechnologyPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Внесённые данные" }));
+  const warning = await screen.findByText("Превышен предел повторяемости");
+  expect(warning.closest("tr")).toHaveClass("technology-repeatability-exceeded");
+  fireEvent.click(screen.getByRole("button", { name: /Открыть запись/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Лабораторные данные" }));
+  expect(screen.getByText("№ 1 и № 3 · |14 − 14,4| = 0,4 п. п. > 0,2 п. п.")).toBeVisible();
+  expect(screen.getByText(/Требуется повторное определение/)).toBeVisible();
+});

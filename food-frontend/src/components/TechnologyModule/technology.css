@@ -226,3 +226,13 @@
 .technology-metric summary, .technology-economics-details > summary { cursor: pointer; }
 .technology-metric details[open] { flex-basis: 100%; overflow-wrap: anywhere; }
 .technology-economics-details { margin: 1rem 0; }
+
+.technology-repeatability {
+  padding: .6rem .8rem;
+  border-radius: .4rem;
+}
+
+.technology-repeatability-passed { background-color: #edf7ee; }
+.technology-repeatability-exceeded { background-color: #fff6d8; }
+.technology-repeatability li { padding: .15rem .3rem; }
+.technology-repeatability li.technology-repeatability-exceeded { background-color: #ffebaa; }
