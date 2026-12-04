@@ -16,6 +16,7 @@ from .models import (
     AnalyzedProduct, ExperimentData, PreprocessedProductData,
     ProcessedProductData, ProcessingType, UnprocessedProductData,
 )
+from .economics import build_economics
 from .records import edit_parts, record_details, record_queryset, update_record
 from .reference_comparison import build_reference_comparisons
 from .serializers import (
@@ -248,3 +249,41 @@ class CatalogMatchView(APIView):
         else:
             return Response([])
         return Response(list(products.values("id", "name")))
+
+
+class EconomicsSelection(serializers.Serializer):
+    heat = serializers.IntegerField(min_value=1, required=False)
+    before = serializers.IntegerField(min_value=1, required=False)
+    after = serializers.IntegerField(min_value=1, required=False)
+
+
+class EconomicsPrice(EconomicsSelection):
+    price = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0)
+    previous_price = serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)
+    batch = serializers.IntegerField(min_value=1)
+
+
+class RecordEconomicsView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request, pk):
+        selection = EconomicsSelection(data=request.query_params)
+        selection.is_valid(raise_exception=True)
+        record = get_object_or_404(record_queryset(), pk=pk)
+        return Response(build_economics(record, selection.validated_data, record.analyzed_product.purchase_price_per_kg))
+
+    @transaction.atomic
+    def put(self, request, pk):
+        form = EconomicsPrice(data=request.data)
+        form.is_valid(raise_exception=True)
+        values = form.validated_data
+        raw = get_object_or_404(UnprocessedProductData.objects.select_for_update(), pk=pk)
+        batch = AnalyzedProduct.objects.select_for_update().get(pk=raw.analyzed_product_id)
+        if batch.pk != values["batch"] or batch.purchase_price_per_kg != values["previous_price"]:
+            return Response({"detail": "Партия или её цена изменилась. Откройте запись заново."}, status=409)
+        result = build_economics(record_queryset().get(pk=pk), values, values["price"])
+        if not result["ready"]:
+            raise serializers.ValidationError("Для расчёта нужны сопоставимые анализы.")
+        batch.purchase_price_per_kg = values["price"]
+        batch.save(update_fields=["purchase_price_per_kg"])
+        return Response(result)

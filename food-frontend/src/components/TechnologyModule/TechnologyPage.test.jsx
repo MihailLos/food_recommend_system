@@ -2,11 +2,13 @@ import React from "react";
 import { fireEvent, render, screen, waitForElementToBeRemoved, within } from "@testing-library/react";
 import {
   createProcessingType, createTechnologyRecord, getTechnologyMatches, getTechnologyOptions, getTechnologyRecord,
-  getTechnologyRecordFilters, listTechnologyRecords, updateTechnologyRecord,
+  getTechnologyRecordFilters, listTechnologyRecords, updateTechnologyRecord, getRecordEconomics, saveRecordPrice,
 } from "../../api/technology";
 import TechnologyPage from "./TechnologyPage";
 
 jest.mock("../../api/technology", () => ({
+  getRecordEconomics: jest.fn(),
+  saveRecordPrice: jest.fn(),
   createProcessingType: jest.fn(),
   createTechnologyRecord: jest.fn(),
   getTechnologyMatches: jest.fn(),
@@ -228,4 +230,26 @@ test("shows one reference percentage and both oil comparisons in the lab details
   const comparisons = within(screen.getByRole("table", { name: "Отклонения от справочного значения" }));
   expect(comparisons.getByRole("row", { name: /С учётом масла 11,13 \+0,63/ })).toBeInTheDocument();
   expect(comparisons.getByRole("row", { name: /Без учёта масла 8,40 -2,10/ })).toBeInTheDocument();
+});
+
+test("saves the batch price and explains a calculated result in the open record", async () => {
+  const economics = { ready: true, metrics: [], heats: [{ id: 8, name: "Варка" }], heat: 8,
+    before_options: [4], after_options: [5], before: 4, after: 5, price: null };
+  getRecordEconomics.mockResolvedValue(economics);
+  saveRecordPrice.mockResolvedValue({ ...economics, price: "30.50",
+    inputs: { raw: "100", before: "90", after: "75", before_pct: "20", after_pct: "20" },
+    metrics: [{ label: "Потери сухих веществ", unit: "г", value: "3", formula: "M₀ − M₁", substitution: "18 − 15" }],
+  });
+  render(<TechnologyPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Внесённые данные" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Открыть запись/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Стоимость потерь" }));
+  fireEvent.change(await screen.findByLabelText("Закупочная цена сырья, ₽/кг"), { target: { value: "30,50" } });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить цену и рассчитать" }));
+  expect(await screen.findByText("3 г")).toBeInTheDocument();
+  expect(saveRecordPrice).toHaveBeenCalledWith(6, {
+    batch: 3, heat: 8, before: 4, after: 5, price: "30.50", previous_price: null,
+  });
+  fireEvent.click(screen.getByLabelText("Формула: Потери сухих веществ"));
+  expect(screen.getByText("18 − 15 ≈ 3 г")).toBeVisible();
 });

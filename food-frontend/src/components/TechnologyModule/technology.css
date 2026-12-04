@@ -214,3 +214,15 @@
   font-weight: 600;
   padding-block: 8px;
 }
+
+.technology-metric {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35rem .8rem;
+  padding: .5rem 0;
+  border-bottom: 1px solid #ddd;
+}
+.technology-metric summary, .technology-economics-details > summary { cursor: pointer; }
+.technology-metric details[open] { flex-basis: 100%; overflow-wrap: anywhere; }
+.technology-economics-details { margin: 1rem 0; }

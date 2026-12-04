@@ -55,3 +55,28 @@ class ReferenceComparisonTests(SimpleTestCase):
         result = calculate_reference(self.product, {"water": {Decimal(88)}}, (self.preparation,), {1: None})
         self.assertIsNone(result["reference_pct"])
         self.assertIn("нет справочного правила", result["reason"])
+
+
+class LossEconomicsTests(SimpleTestCase):
+    def metrics(self, *inputs):
+        from .economics import loss_metrics
+        rows, gain = loss_metrics(*map(Decimal, inputs))
+        self.assertTrue(all(row["formula"] and row["substitution"] for row in rows))
+        return {row["label"]: Decimal(row["value"]) if row["value"] is not None else None for row in rows}, gain
+
+    def test_batch_five_counts_raw_purchase_and_heat_stage_loss(self):
+        rows, gain = self.metrics("674.65", "581.43", "524", "17.697159706214", "18.479091516366", "30")
+        self.assertFalse(gain)
+        self.assertEqual(round(rows["Потери сухих веществ"], 2), Decimal("6.07"))
+        self.assertEqual(round(rows["Стоимостной эквивалент потерь"], 2), Decimal("1.19"))
+        self.assertEqual(rows["Стоимость сырья для порции"], Decimal("20.2395"))
+
+    def test_gain_preserves_signed_cost(self):
+        rows, gain = self.metrics("234.5", "198.9", "186.34", "13.41793842", "14.44845609", "150")
+        self.assertTrue(gain)
+        self.assertEqual(round(rows["Стоимостной эквивалент разности"], 2), Decimal("-0.31"))
+
+    def test_zero_dry_mass(self):
+        rows, _ = self.metrics("100", "80", "0", "0", "0", "30")
+        self.assertIsNone(rows["Сохранность сухих веществ"])
+        self.assertIsNone(rows["Сырьевые затраты на килограмм готового продукта"])

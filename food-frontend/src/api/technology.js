@@ -33,3 +33,11 @@ export function createTechnologyRecord(record) {
 export function updateTechnologyRecord(id, record) {
   return client.put(`${base}/records/${id}/`, record).then(({ data }) => data);
 }
+
+export function getRecordEconomics(id, params, signal) {
+  return client.get(`${base}/records/${id}/economics/`, { params, signal }).then(({ data }) => data);
+}
+
+export function saveRecordPrice(id, values) {
+  return client.put(`${base}/records/${id}/economics/`, values).then(({ data }) => data);
+}

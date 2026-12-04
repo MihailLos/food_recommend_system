@@ -1,3 +1,4 @@
+import TechnologyEconomics from "./TechnologyEconomics";
 import React, { useEffect, useRef, useState } from "react";
 import { getTechnologyRecord, getTechnologyRecordFilters, listTechnologyRecords } from "../../api/technology";
 import TechnologyEntry from "./TechnologyEntry";
@@ -202,8 +203,11 @@ function RecordDetails({ record }) {
       <div className="technology-actions technology-tabs" role="group" aria-label="Подробности записи">
         <button type="button" aria-pressed={tab === "processing"} onClick={() => setTab("processing")}>Обработка</button>
         <button type="button" aria-pressed={tab === "lab"} onClick={() => setTab("lab")}>Лабораторные данные</button>
+        <button type="button" aria-pressed={tab === "economics"} onClick={() => setTab("economics")}>Стоимость потерь</button>
       </div>
-      {tab === "processing" ? <ProcessingResults record={record} /> : <AnalysisResults record={record} />}
+      {tab === "processing" && <ProcessingResults record={record} />}
+      {tab === "lab" && <AnalysisResults record={record} />}
+      {tab === "economics" && <TechnologyEconomics record={record} />}
     </>
   );
 }

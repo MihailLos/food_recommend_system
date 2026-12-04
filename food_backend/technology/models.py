@@ -14,6 +14,7 @@ class ProcessingType(models.Model):
 
 
 class AnalyzedProduct(models.Model):
+    purchase_price_per_kg = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     product_name = models.TextField()
     sort_name = models.TextField(null=True, blank=True)
     source_place = models.TextField(null=True, blank=True)
