@@ -101,7 +101,10 @@ test("focuses the missing field, then saves a new weighing-based record and open
   fireEvent.click(open);
   fireEvent.click(await screen.findByRole("button", { name: "Лабораторные данные" }));
   expect(screen.getByText("11,13 %")).toBeInTheDocument();
-  fireEvent.click(screen.getByText("Взвешивания по параллелям (2)"));
+  expect(screen.getByText("Сравнение недоступно из-за отсутствия справочных данных")).toBeVisible();
+  fireEvent.click(screen.getByText("Результаты лабораторных измерений"));
+  fireEvent.click(screen.getByRole("button", { name: "Формулы параллели № 1" }));
+  expect(screen.getByText(/m₂ − m₀ = 10,5/)).toBeVisible();
   expect(screen.getByRole("cell", { name: "12,25" })).toBeInTheDocument();
 });
 
@@ -228,12 +231,16 @@ test("shows one reference percentage and both oil comparisons in the lab details
   fireEvent.click(await screen.findByRole("button", { name: /Открыть запись/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Лабораторные данные" }));
   expect(screen.getByText("10,50 %")).toBeInTheDocument();
+  expect(screen.getByText("+0,63 п. п.")).toBeVisible();
+  fireEvent.click(screen.getByText("Сравнение со справочником"));
   expect(screen.getByText(/Применённые этапы · Пассерование/)).toBeInTheDocument();
-  expect(screen.getByText(/Пропущенные этапы без справочного правила · Мойка/)).toBeInTheDocument();
+  expect(screen.getByText(/пропущены этапы без справочного правила · Мойка/)).toBeInTheDocument();
   expect(screen.getByText(/49,37 г образца · 5,18385 г/)).toBeInTheDocument();
-  const comparisons = within(screen.getByRole("table", { name: "Отклонения от справочного значения" }));
-  expect(comparisons.getByRole("row", { name: /С учётом масла 11,13 \+0,63/ })).toBeInTheDocument();
-  expect(comparisons.getByRole("row", { name: /Без учёта масла 8,40 -2,10/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Без учёта масла" }));
+  expect(screen.getByText("8,40 %")).toBeVisible();
+  expect(screen.getByText("-2,10 п. п.")).toBeVisible();
+  expect(screen.getByText(/Повторяемость проверяется только/)).toBeVisible();
+  expect(screen.queryByText("+0,63 п. п.")).not.toBeInTheDocument();
 });
 
 test("saves the batch price and explains a calculated result in the open record", async () => {
@@ -272,7 +279,9 @@ test("marks the journal row and explains why parallels 1 and 3 exceed the limit"
   expect(warning.closest("tr")).toHaveClass("technology-repeatability-exceeded");
   fireEvent.click(screen.getByRole("button", { name: /Открыть запись/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Лабораторные данные" }));
-  expect(screen.getByText("№ 1 и № 3 · |14 − 14,4| = 0,4 п. п. > 0,2 п. п.")).toBeVisible();
+  fireEvent.click(screen.getByText("Проверка повторяемости"));
+  fireEvent.click(screen.getByRole("button", { name: "Расчёт расхождения 1–3" }));
+  expect(screen.getByText("|14 − 14,4| = 0,4 п. п. > 0,2 п. п.")).toBeVisible();
   expect(screen.getByText(/Требуется повторное определение/)).toBeVisible();
 });
 
@@ -323,4 +332,32 @@ test("compares each processing mass with the preceding stage of the same sequenc
   const direct = within(screen.getByText("Вариант 3 · Варка на пару").closest("section"));
   expect(direct.getByText("Этап отсутствует")).toBeVisible();
   expect(direct.getByText("Масса после тепловой обработки").parentElement).toHaveTextContent("Увеличение массы 23,45 г (10,00 %)");
+});
+
+test("starts at the last measured stage and keeps each analysis and calculation separate", async () => {
+  const reported = { id: 21, result_mode: "reported", final_dry_matter_pct: "18" };
+  getTechnologyRecord.mockResolvedValue({
+    ...record, heating: [{ id: 2, processing_name: "Варка", analyses: [reported, { ...reported, id: 22, final_dry_matter_pct: "19" }] }],
+    reference_comparisons: [{
+      analysis_id: 21, product_name: "Морковь", applied_steps: ["Варка"], reference_pct: "20",
+      results: [{ basis: "measured", measured_pct: "18", difference_pp: "-2" }],
+      calculation: { water_g: "80", initial_dry_g: "20", final_g: "90", final_dry_g: "18", loss_pct: "10",
+        steps: [{ name: "Варка", before_g: "100", after_g: "90", weight_rate: "10", before_dry_g: "20", after_dry_g: "18", loss_g: "2",
+          losses: [{ key: "carbs", amount_g: "10", rate: "20", loss_g: "2" }] }] },
+    }],
+  });
+  render(<TechnologyPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Внесённые данные" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Открыть запись/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Лабораторные данные" }));
+  expect(screen.getByText("18 %")).toBeVisible();
+  expect(screen.queryByText("Результаты лабораторных измерений")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("Сравнение со справочником"));
+  fireEvent.click(screen.getByText("Варка · потери СВ 2 г"));
+  expect(screen.getByText("Углеводы")).toBeVisible();
+  fireEvent.change(screen.getByRole("combobox", { name: "Анализ" }), { target: { value: "1" } });
+  expect(screen.getByText("19 %")).toBeVisible();
+  expect(screen.queryByText("Углеводы")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "До обработки" }));
+  expect(screen.getByText("11,13 %")).toBeVisible();
 });

@@ -234,8 +234,6 @@
 
 .technology-repeatability-passed { background-color: #edf7ee; }
 .technology-repeatability-exceeded { background-color: #fff6d8; }
-.technology-repeatability li { padding: .15rem .3rem; }
-.technology-repeatability li.technology-repeatability-exceeded { background-color: #ffebaa; }
 
 .loss-filters {
   display: grid;
@@ -336,3 +334,43 @@
   .technology-masses, .technology-processing .technology-facts { grid-template-columns: 1fr; }
   .technology-mass-card { gap: 4px; padding: 12px; }
 }
+
+.lab-neutral { background: #f4f6f5; color: #505854; }
+.technology-repeatability p { margin-top: 4px; font-size: .94rem; }
+.lab-sections {
+  border: 1px solid #dfe6df;
+  border-radius: 12px;
+  min-width: 0;
+}
+.lab-section { padding: 0 16px; }
+.lab-section + .lab-section { border-top: 1px solid #e6e9e6; }
+.lab-section summary { padding: 14px 0; font-weight: 600; }
+.lab-section summary::marker { color: #32703b; }
+.lab-section[open] { padding-bottom: 14px; }
+.lab-section > :not(summary) { display: block; margin-top: 8px; }
+.lab-section > details { border-top: 1px solid #e6e9e6; }
+.lab-section details summary { font-size: .94rem; font-weight: 500; padding: 10px 0; }
+.lab-section .technology-table { font-variant-numeric: tabular-nums; }
+.lab-section :is(th,td):not(:first-child) { text-align: right; white-space: nowrap; }
+.lab-section tfoot { font-weight: 600; background: #f4f7f4; }
+.lab-section .lab-link {
+  border: 0;
+  color: #24612d;
+  background: transparent;
+  padding: 2px;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+.lab-formula {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: #f4f7f4;
+  border-radius: 8px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.lab-fraction { display: inline-grid; vertical-align: middle; text-align: center; }
+.lab-fraction span { padding: 2px 6px; }
+.lab-fraction span + span { border-top: 1px solid currentColor; }

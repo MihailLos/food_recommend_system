@@ -51,6 +51,24 @@ class ReferenceComparisonTests(SimpleTestCase):
         )
         self.assertEqual(result["reference_pct"], Decimal(10))
 
+    def test_explanation_matches_successive_losses_and_reference_mass(self):
+        from .serializers import ReferenceComparisonSerializer
+        from .reference_comparison import compare_analysis
+        result = calculate_reference(
+            self.product, {"water": {Decimal(80)}, "carbs": {Decimal(10)}},
+            (self.preparation, self.heating), {1: rule(weight=20, carbs=50), 2: rule(weight=25, carbs=50)},
+            explain=True,
+        )
+        result.update(sample_weight_g=Decimal(60), reference_sample_dry_matter_g=Decimal("12.5"))
+        analysis = SimpleNamespace(pk=4, final_dry_matter_pct=Decimal(21))
+        data = ReferenceComparisonSerializer(compare_analysis(analysis, False, result)).data
+        calc = data["calculation"]
+        self.assertEqual(Decimal(calc["steps"][1]["losses"][0]["amount_g"]), 5)
+        self.assertEqual(Decimal(calc["final_g"]), 60)
+        self.assertEqual(Decimal(calc["final_dry_g"]), Decimal("12.5"))
+        self.assertEqual(Decimal(calc["loss_pct"]), Decimal("37.5"))
+        self.assertEqual(round(Decimal(data["reference_pct"]), 2), Decimal("20.83"))
+
     def test_final_stage_without_a_reference_rule_cannot_be_compared(self):
         result = calculate_reference(self.product, {"water": {Decimal(88)}}, (self.preparation,), {1: None})
         self.assertIsNone(result["reference_pct"])

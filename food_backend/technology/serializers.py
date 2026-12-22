@@ -344,6 +344,7 @@ class ReferenceComparisonSerializer(serializers.Serializer):
     sample_weight_g = serializers.DecimalField(max_digits=14, decimal_places=6)
     reference_sample_dry_matter_g = serializers.DecimalField(max_digits=20, decimal_places=12, allow_null=True)
     reason = serializers.CharField(allow_null=True)
+    calculation = serializers.JSONField(required=False)
     results = ReferenceDifferenceSerializer(many=True)
 
 

@@ -54,7 +54,7 @@ def build_reference_comparisons(record):
     for analyses, steps, sample_weight, uses_oil in groups:
         if not analyses:
             continue
-        reference = calculate_reference(product, composition, steps, rules)
+        reference = calculate_reference(product, composition, steps, rules, explain=True)
         reference["sample_weight_g"] = sample_weight
         percent = reference["reference_pct"]
         reference["reference_sample_dry_matter_g"] = sample_weight * percent / 100 if percent is not None else None
@@ -62,7 +62,7 @@ def build_reference_comparisons(record):
     return comparisons
 
 
-def calculate_reference(product, composition, steps, rules):
+def calculate_reference(product, composition, steps, rules, *, explain=False):
     result = {
         "product_name": product.name if product else None,
         "applied_steps": [],
@@ -90,6 +90,8 @@ def calculate_reference(product, composition, steps, rules):
 
     mass = Decimal(100)
     initial_dry_mass = dry_mass = mass - water
+    if explain:
+        result["calculation"] = {"water_g": str(water), "initial_dry_g": str(dry_mass), "steps": []}
     retained_components = {
         key: next(iter(values)) for key, values in composition.items() if len(values) == 1
     }
@@ -112,7 +114,10 @@ def calculate_reference(product, composition, steps, rules):
             result["reason"] = f"Для обработки «{step.name}» заданы некорректные коэффициенты."
             return result
 
-        mass *= 1 - rates.pop("weight", Decimal(0)) / 100
+        weight_rate = rates.pop("weight", None)
+        before_mass, before_dry = mass, dry_mass
+        losses = []
+        mass *= 1 - (weight_rate or Decimal(0)) / 100
         for key, rate in rates.items():
             if not rate:
                 continue
@@ -123,15 +128,28 @@ def calculate_reference(product, composition, steps, rules):
             loss = amount * rate / 100
             retained_components[key] = amount - loss
             dry_mass -= loss
+            if explain:
+                losses.append({"key": key, "amount_g": str(amount), "rate": str(rate), "loss_g": str(loss)})
 
         if mass <= 0 or not 0 <= dry_mass <= mass:
             result["reason"] = f"После обработки «{step.name}» расчётная масса продукта или сухих веществ выходит за допустимые пределы."
             return result
+        if explain:
+            result["calculation"]["steps"].append({
+                "name": step.name, "before_g": str(before_mass), "after_g": str(mass),
+                "weight_rate": str(weight_rate) if weight_rate is not None else None,
+                "before_dry_g": str(before_dry), "after_dry_g": str(dry_mass),
+                "loss_g": str(before_dry - dry_mass), "losses": losses,
+            })
         result["applied_steps"].append(step.name)
 
     result["reference_pct"] = dry_mass / mass * 100
     if initial_dry_mass:
         result["dry_loss_pct"] = (initial_dry_mass - dry_mass) * 100 / initial_dry_mass
+    if explain:
+        result["calculation"].update(
+            final_g=str(mass), final_dry_g=str(dry_mass), loss_pct=str(result["dry_loss_pct"]) if initial_dry_mass else None,
+        )
     return result
 
 
