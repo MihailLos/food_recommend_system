@@ -79,8 +79,8 @@ test("focuses the missing field, then saves a new weighing-based record and open
     fill("Бюкс с навеской до сушки m₁, г", m1, row);
     fill("Бюкс с навеской после сушки m₂, г", m2, row);
   });
-  expect(screen.getByText("Сухой остаток 0,5 г · 10,00 %")).toBeInTheDocument();
-  expect(screen.getByText("Средний сухой остаток 0,5563 г · Сухие вещества 11,13 %")).toBeInTheDocument();
+  expect(screen.getByText("Сухой остаток 0,5 г — 10,00 %")).toBeInTheDocument();
+  expect(screen.getByText("Средний сухой остаток 0,5563 г — Сухие вещества 11,13 %")).toBeInTheDocument();
 
   fireEvent.click(save);
   expect(await screen.findByText("Результаты сохранены.")).toBeInTheDocument();
@@ -173,7 +173,7 @@ test("filters and sorts the journal, then edits an existing oil analysis", async
   updateTechnologyRecord.mockResolvedValue(heated);
   render(<TechnologyPage />);
   fireEvent.click(screen.getByRole("button", { name: "Внесённые данные" }));
-  await screen.findByRole("option", { name: /№3 · Морковь/ });
+  await screen.findByRole("option", { name: /№3 — Морковь/ });
   fireEvent.change(screen.getByRole("combobox", { name: "Фильтр по партии" }), { target: { value: "3" } });
   fireEvent.change(screen.getByRole("combobox", { name: "Фильтр по обработке" }), { target: { value: "7" } });
   fireEvent.click(screen.getByRole("button", { name: "Масса продукта после обработки, г" }));
@@ -191,7 +191,7 @@ test("filters and sorts the journal, then edits an existing oil analysis", async
   fill("Тара m₀, г (без учёта масла)", "10", first);
   fill("Бюкс с навеской до сушки m₁, г (без учёта масла)", "15", first);
   fill("Бюкс с навеской после сушки m₂, г (без учёта масла)", "10,4", first);
-  expect(first.getByText("Без учёта масла · Сухой остаток 0,4 г · 8,00 %")).toBeInTheDocument();
+  expect(first.getByText("Без учёта масла — Сухой остаток 0,4 г — 8,00 %")).toBeInTheDocument();
   const second = within(editor.getByRole("group", { name: "Параллель 2" }));
   fill("Массовая доля без учёта масла, %", "9", second);
   fill("Итоговая массовая доля без учёта масла по протоколу, %", "8,4", editor);
@@ -233,9 +233,9 @@ test("shows one reference percentage and both oil comparisons in the lab details
   expect(screen.getByText("10,50 %")).toBeInTheDocument();
   expect(screen.getByText("+0,63 п. п.")).toBeVisible();
   fireEvent.click(screen.getByText("Сравнение со справочником"));
-  expect(screen.getByText(/Применённые этапы · Пассерование/)).toBeInTheDocument();
-  expect(screen.getByText(/пропущены этапы без справочного правила · Мойка/)).toBeInTheDocument();
-  expect(screen.getByText(/49,37 г образца · 5,18385 г/)).toBeInTheDocument();
+  expect(screen.getByText(/Применённые этапы — Пассерование/)).toBeInTheDocument();
+  expect(screen.getByText(/пропущены этапы без справочного правила — Мойка/)).toBeInTheDocument();
+  expect(screen.getByText(/49,37 г образца — 5,18385 г/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Без учёта масла" }));
   expect(screen.getByText("8,40 %")).toBeVisible();
   expect(screen.getByText("-2,10 п. п.")).toBeVisible();
@@ -243,26 +243,73 @@ test("shows one reference percentage and both oil comparisons in the lab details
   expect(screen.queryByText("+0,63 п. п.")).not.toBeInTheDocument();
 });
 
-test("saves the batch price and explains a calculated result in the open record", async () => {
-  const economics = { ready: true, metrics: [], heats: [{ id: 8, name: "Варка" }], heat: 8,
-    before_options: [4], after_options: [5], before: 4, after: 5, price: null };
-  getRecordEconomics.mockResolvedValue(economics);
-  saveRecordPrice.mockResolvedValue({ ...economics, price: "30.50",
-    inputs: { raw: "100", before: "90", after: "75", before_pct: "20", after_pct: "20" },
-    metrics: [{ label: "Потери сухих веществ", unit: "г", value: "3", formula: "M₀ − M₁", substitution: "18 − 15" }],
-  });
+const economics = {
+  ready: true, metrics: [], heats: [{ id: 8, name: "Варка" }], heat: 8,
+  before_options: [4], after_options: [5], before: 4, after: 5, price: null,
+  inputs: { raw: "100", before: "90", after: "75", before_pct: "20", after_pct: "20" },
+};
+
+function priced(gain = false) {
+  const values = {
+    initial: [18, "г"], final: [gain ? 21 : 15, "г"], change: [3, "г", "Потери сухих веществ"],
+    retained: [gain ? 116.67 : 83.33, "%"], share: [16.67, "%"], cost: [3.05, "₽"],
+    equivalent: [gain ? -0.50833 : 0.50833, "₽"], unit_cost: [40.66667, "₽/кг"],
+    per_g_before: [0.16944, "₽/г"], per_g_after: [gain ? 0.14524 : 0.20333, "₽/г"],
+    factor: [gain ? 0.85714 : 1.2, "раза"],
+  };
+  return { ...economics, gain, price: "30.50", metrics: Object.entries(values).map(([key, [value, unit, label]]) => ({
+    key, label: label || key, unit, value: String(value), formula: "M₀ − M₁", substitution: "18 − 15",
+  })) };
+}
+
+async function openEconomics(data) {
+  getTechnologyRecord.mockResolvedValue({ ...record, preprocessing: [{ id: 11, analyses: [], heating: [] }] });
+  getRecordEconomics.mockResolvedValue(data);
   render(<TechnologyPage />);
   fireEvent.click(screen.getByRole("button", { name: "Внесённые данные" }));
   fireEvent.click(await screen.findByRole("button", { name: /Открыть запись/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Стоимость потерь" }));
+  await screen.findByRole("heading", { name: "Варка" });
+}
+
+test("saves the price, shows retention, explains costs and cancels edits", async () => {
+  saveRecordPrice.mockResolvedValue(priced());
+  await openEconomics(economics);
   fireEvent.change(await screen.findByLabelText("Закупочная цена сырья, ₽/кг"), { target: { value: "30,50" } });
-  fireEvent.click(screen.getByRole("button", { name: "Сохранить цену и рассчитать" }));
-  expect(await screen.findByText("3 г")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить и рассчитать" }));
+  expect(await screen.findByText("Изменить цену")).toBeVisible();
   expect(saveRecordPrice).toHaveBeenCalledWith(6, {
     batch: 3, heat: 8, before: 4, after: 5, price: "30.50", previous_price: null,
   });
+  fireEvent.click(screen.getByText("Сохранность сухих веществ"));
+  expect(screen.getByText("Сохранено — 15,00 г (83,33 %)")).toBeVisible();
   fireEvent.click(screen.getByLabelText("Формула: Потери сухих веществ"));
-  expect(screen.getByText("18 − 15 ≈ 3 г")).toBeVisible();
+  expect(screen.getByText("18 − 15 ≈ 3,00 г")).toBeVisible();
+  fireEvent.click(screen.getByText("Экономические показатели"));
+  expect(screen.getByText(/увеличилась на 20,00 %/)).toBeVisible();
+  fireEvent.click(screen.getByText("Изменить цену"));
+  fireEvent.change(screen.getByLabelText("Закупочная цена сырья, ₽/кг"), { target: { value: "40" } });
+  fireEvent.click(screen.getByText("Отмена"));
+  expect(screen.getByText("30,50 ₽/кг")).toBeVisible();
+  expect(saveRecordPrice).toHaveBeenCalledTimes(1);
+});
+
+test("shows gain without a retention bar and keeps the signed cost in details", async () => {
+  await openEconomics(priced(true));
+  expect(await screen.findByText("Получен расчётный прирост сухих веществ")).toBeVisible();
+  expect(screen.queryByText("Распределение исходной массы сухих веществ")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("Экономические показатели"));
+  expect(screen.getByText("-0,51 ₽")).toBeVisible();
+  expect(screen.getByText(/снизилась на 14,29 %/)).toBeVisible();
+});
+
+test("selects an analysis by percentage and identifies missing results", async () => {
+  await openEconomics({ ...economics, ready: false, before: null, before_options: [4, 6], analysis_pct: { 4: "20", 6: "21" } });
+  const option = await screen.findByRole("option", { name: "№6 — 21,00 %" });
+  getRecordEconomics.mockResolvedValue({ ...economics, ready: false, after_options: [], message: "Нет данных" });
+  fireEvent.change(option.parentElement, { target: { value: "6" } });
+  expect(await screen.findByText(/Нет анализа этой порции после нагрева/)).toBeVisible();
+  expect(getRecordEconomics).toHaveBeenLastCalledWith(6, { before: 6 }, expect.anything());
 });
 
 test("marks the journal row and explains why parallels 1 and 3 exceed the limit", async () => {
@@ -323,13 +370,13 @@ test("compares each processing mass with the preceding stage of the same sequenc
   render(<TechnologyPage />);
   fireEvent.click(screen.getByRole("button", { name: "Внесённые данные" }));
   fireEvent.click(await screen.findByRole("button", { name: /Открыть запись/ }));
-  const first = within((await screen.findByText("Вариант 1 · Очистка → Варка")).closest("section"));
+  const first = within((await screen.findByText("Вариант 1 — Очистка → Варка")).closest("section"));
   expect(first.getByText("Масса до обработки").parentElement).toHaveTextContent("234,50 г");
   expect(first.getByText("Масса после первичной обработки").parentElement).toHaveTextContent("35,60 г (15,18 %)");
   expect(first.getByText("Масса после тепловой обработки").parentElement).toHaveTextContent("Уменьшение массы 12,56 г (6,31 %)");
   expect(first.getByText("Не добавлялось")).toBeVisible();
-  expect(screen.getByText("Без изменений · 0,00 г (0,00 %)")).toBeVisible();
-  const direct = within(screen.getByText("Вариант 3 · Варка на пару").closest("section"));
+  expect(screen.getByText("Без изменений — 0,00 г (0,00 %)")).toBeVisible();
+  const direct = within(screen.getByText("Вариант 3 — Варка на пару").closest("section"));
   expect(direct.getByText("Этап отсутствует")).toBeVisible();
   expect(direct.getByText("Масса после тепловой обработки").parentElement).toHaveTextContent("Увеличение массы 23,45 г (10,00 %)");
 });
@@ -353,7 +400,7 @@ test("starts at the last measured stage and keeps each analysis and calculation 
   expect(screen.getByText("18 %")).toBeVisible();
   expect(screen.queryByText("Результаты лабораторных измерений")).not.toBeInTheDocument();
   fireEvent.click(screen.getByText("Сравнение со справочником"));
-  fireEvent.click(screen.getByText("Варка · потери СВ 2 г"));
+  fireEvent.click(screen.getByText("Варка — потери СВ 2 г"));
   expect(screen.getByText("Углеводы")).toBeVisible();
   fireEvent.change(screen.getByRole("combobox", { name: "Анализ" }), { target: { value: "1" } });
   expect(screen.getByText("19 %")).toBeVisible();

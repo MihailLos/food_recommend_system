@@ -121,13 +121,13 @@ function Weighings({ rows, onEdit, onAdd, onRemove, errors, showOilResults }) {
               ))}
             </div>
             <div className="technology-actions">
-              {results[index] && <span>{showOilResults && "С учётом масла · "}Сухой остаток {formatNumber(results[index].residue)} г · {formatCalculatedPercent(results[index].percent, " %")}</span>}
+              {results[index] && <span>{showOilResults && "С учётом масла — "}Сухой остаток {formatNumber(results[index].residue)} г — {formatCalculatedPercent(results[index].percent, " %")}</span>}
               {rows.length > 1 && <button type="button" onClick={() => onRemove(row.id)}
                 aria-label={`Убрать параллель ${index + 1}`}>Убрать</button>}
             </div>
             {showOilResults && (hasOilFreeMass ? (
               <p>{corrected
-                ? `Без учёта масла · Сухой остаток ${formatNumber(corrected.residue)} г · ${formatCalculatedPercent(corrected.percent, " %")}`
+                ? `Без учёта масла — Сухой остаток ${formatNumber(corrected.residue)} г — ${formatCalculatedPercent(corrected.percent, " %")}`
                 : "Для расчёта без учёта масла заполните все три массы."}</p>
             ) : (
               <div className="technology-grid">
@@ -145,7 +145,7 @@ function Weighings({ rows, onEdit, onAdd, onRemove, errors, showOilResults }) {
         {errors["analysis.parallels"] && <p className="technology-error">{errors["analysis.parallels"]}</p>}
       </div>
       {results.every(Boolean) && (
-        <p>{showOilResults && "С учётом масла · "}Средний сухой остаток {formatNumber(average("residue"))} г · Сухие вещества {formatCalculatedPercent(average("percent"), " %")}</p>
+        <p>{showOilResults && "С учётом масла — "}Средний сухой остаток {formatNumber(average("residue"))} г — Сухие вещества {formatCalculatedPercent(average("percent"), " %")}</p>
       )}
     </div>
   );

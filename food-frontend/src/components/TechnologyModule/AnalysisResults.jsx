@@ -68,7 +68,7 @@ function RepeatabilityDetails({ check, count }) {
   return (
     <details className="lab-section">
       <summary>Проверка повторяемости</summary>
-      <p>ГОСТ Р 54607.4–2015, п. 7.5.1 · Предел повторяемости {fixed(check.limit_pp)} п. п.</p>
+      <p>ГОСТ Р 54607.4–2015, п. 7.5.1 — Предел повторяемости {fixed(check.limit_pp)} п. п.</p>
       <div className="technology-table-wrap">
         <table className="technology-table" aria-label="Сравнение параллелей">
           <thead><tr><th>Параллели</th><th>Первое, %</th><th>Второе, %</th><th>Расхождение, п. п.</th><th>Результат</th></tr></thead>
@@ -95,7 +95,7 @@ function RepeatabilityDetails({ check, count }) {
       </div>
       <small>Для проверки используются значения до округления. Нажмите на расхождение, чтобы увидеть расчёт.</small>
       {check.accepted_mean_pct != null
-        ? <p>Результат по ГОСТ · <strong>({formatNumber(check.accepted_mean_pct)} ± {formatNumber(check.uncertainty_pp)}) %</strong> при P = 0,95</p>
+        ? <p>Результат по ГОСТ — <strong>({formatNumber(check.accepted_mean_pct)} ± {formatNumber(check.uncertainty_pp)}) %</strong> при P = 0,95</p>
         : <p>Границы абсолютной погрешности метода ±{formatNumber(check.uncertainty_pp)} п. п. при P = 0,95.</p>}
       {count > 2 && <small>ГОСТ описывает проверку двух параллелей. Для этой серии программа сравнивает все пары.</small>}
     </details>
@@ -119,7 +119,7 @@ function Analysis({ analysis, comparison, usesOil }) {
   const direction = difference > 0 ? "Выше справочного" : difference < 0 ? "Ниже справочного" : "Совпадает со справочным";
   const hasOilFree = analysis.final_dry_matter_without_oil_pct != null || analysis.reported_dry_matter_without_oil_pct != null
     || analysis.oil_free_residue_count > 0 || analysis.oil_free_pct_count > 0 || comparison?.results.some(r => r.basis === "without_oil");
-  const source = reported || protocol ? "Введено по протоколу" : count === 1 ? "Одна параллель" : `Среднее по параллелям · ${count}`;
+  const source = reported || protocol ? "Введено по протоколу" : count === 1 ? "Одна параллель" : `Среднее по параллелям — ${count}`;
   return (
     <div className="technology-stack">
       {usesOil && (hasOilFree ?
@@ -146,7 +146,7 @@ function Analysis({ analysis, comparison, usesOil }) {
           <dd className="technology-muted">{difference == null ? "Нет данных для сравнения" : direction}</dd>
         </div>
       </dl>
-      {comparison?.skipped_steps?.length > 0 && <small>В расчёте пропущены этапы без справочного правила · {comparison.skipped_steps.join(", ")}</small>}
+      {comparison?.skipped_steps?.length > 0 && <small>В расчёте пропущены этапы без справочного правила — {comparison.skipped_steps.join(", ")}</small>}
       {available ? (
         <div className={`technology-repeatability technology-repeatability-${check.status}`}>
           <strong>{passed ? "Предел повторяемости не превышен" : "Превышен предел повторяемости"}</strong>
@@ -171,7 +171,7 @@ function Stage({ stage, comparisons, single }) {
   return (
     <>
       <div className="technology-actions">
-        <h3>{single && stage.key !== "raw" && (stage.label + " обработки · ")}{stage.name}</h3>
+        <h3>{single && stage.key !== "raw" && (stage.label + " обработки — ")}{stage.name}</h3>
         {stage.analyses.length > 1 && <label className="technology-field">Анализ
           <select value={index} onChange={event => setIndex(Number(event.target.value))}>
             {stage.analyses.map((item, i) => <option key={item.id} value={i}>Анализ {i + 1}</option>)}
@@ -207,7 +207,7 @@ export default function AnalysisResults({ record }) {
         {stages.map(stage => {
           const similar = stages.filter(s => s.label === stage.label);
           return <button key={stage.key} type="button" aria-pressed={active === stage} onClick={() => setSelected(stage.key)}>
-            {stage.label}{similar.length > 1 && ` · ${similar.indexOf(stage) + 1}. ${stage.name}`}
+            {stage.label}{similar.length > 1 && ` — ${similar.indexOf(stage) + 1}. ${stage.name}`}
           </button>;
         })}
       </div>}

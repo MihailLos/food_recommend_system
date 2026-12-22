@@ -12,7 +12,7 @@ const num = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 12 }).format
 function StepLosses({ step }) {
   return (
     <details>
-      <summary>{step.name} · потери СВ {num(step.loss_g)} г</summary>
+      <summary>{step.name} — потери СВ {num(step.loss_g)} г</summary>
       <div className="lab-formula">
         <p>Масса продукта после обработки</p>
         <div>{step.weight_rate == null ? "Коэффициент потерь массы не задан. Масса сохранена"
@@ -21,7 +21,7 @@ function StepLosses({ step }) {
       {step.losses.length > 0 ? <>
         <p>Потеря вещества = масса до этапа × коэффициент потерь / 100</p>
         <div className="technology-table-wrap">
-          <table className="technology-table" aria-label={`Потери веществ · ${step.name}`}>
+          <table className="technology-table" aria-label={`Потери веществ — ${step.name}`}>
             <thead><tr><th>Вещество</th><th>До этапа, г</th><th>Потери, %</th><th>Потери, г</th></tr></thead>
             <tbody>{step.losses.map(row => (
               <tr key={row.key}><th scope="row">{nutrients[row.key]}</th>
@@ -41,20 +41,20 @@ export default function ReferenceDetails({ comparison, result }) {
   return (
     <details className="lab-section">
       <summary>Сравнение со справочником</summary>
-      {comparison.product_name && <p>Справочный продукт · {comparison.product_name}</p>}
-      {comparison.applied_steps.length > 0 && <p>Применённые этапы · {comparison.applied_steps.join(" → ")}</p>}
+      {comparison.product_name && <p>Справочный продукт — {comparison.product_name}</p>}
+      {comparison.applied_steps.length > 0 && <p>Применённые этапы — {comparison.applied_steps.join(" → ")}</p>}
       {reason ? <p>{reason}</p> : <>
-        {comparison.reference_sample_dry_matter_g != null && <p>Справочная масса СВ на {formatUnit(comparison.sample_weight_g, "г")} образца ·{" "}
+        {comparison.reference_sample_dry_matter_g != null && <p>Справочная масса СВ на {formatUnit(comparison.sample_weight_g, "г")} образца —{" "}
           {formatUnit(comparison.reference_sample_dry_matter_g, "г")}</p>}
         {calc && <>
           <p>Расчёт начинается со 100 г продукта. На каждом этапе из массы СВ вычитаются потери отдельных пищевых веществ.</p>
           <details>
-            <summary>Исходная масса сухих веществ · {num(calc.initial_dry_g)} г</summary>
+            <summary>Исходная масса сухих веществ — {num(calc.initial_dry_g)} г</summary>
             <div className="lab-formula">Масса продукта − масса воды = 100 − {num(calc.water_g)} = {num(calc.initial_dry_g)} г</div>
           </details>
           {calc.steps.map((step, index) => <StepLosses key={index} step={step} />)}
           <details>
-            <summary>Массовая доля сухих веществ · {fixed(percent, " %")}</summary>
+            <summary>Массовая доля сухих веществ — {fixed(percent, " %")}</summary>
             <div className="lab-formula">
               <div>W = <span className="lab-fraction"><span>Масса СВ</span><span>Масса продукта</span></span> × 100 % ={" "}
                 <span className="lab-fraction"><span>{num(calc.final_dry_g)}</span><span>{num(calc.final_g)}</span></span> × 100 % ≈ {fixed(percent, " %")}</div>

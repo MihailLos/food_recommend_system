@@ -21,7 +21,7 @@ function massChange(before, after) {
   // Compare integer micrograms to preserve the six decimal places stored for each weighing.
   const start = Math.round(Number(before) * 1e6);
   const delta = Math.round(Number(after) * 1e6) - start;
-  if (!delta) return "Без изменений · 0,00 г (0,00 %)";
+  if (!delta) return "Без изменений — 0,00 г (0,00 %)";
   const percent = Math.abs(delta) * 100 / start;
   return (
     <>
@@ -53,7 +53,7 @@ function ProcessingResults({ record }) {
 
   return paths.map(({ prep, heat }, index) => (
     <section className="technology-stack technology-processing" key={heat ? `heat-${heat.id}` : `prep-${prep?.id}`}>
-      {paths.length > 1 && <h3>Вариант {index + 1} · {[prep?.processing_name, heat?.processing_name].filter(Boolean).join(" → ")}</h3>}
+      {paths.length > 1 && <h3>Вариант {index + 1} — {[prep?.processing_name, heat?.processing_name].filter(Boolean).join(" → ")}</h3>}
       <dl className="technology-masses">
         <MassCard title="Масса до обработки" stage={record} />
         <MassCard title="Масса после первичной обработки" stage={prep} previous={record} />
@@ -91,7 +91,7 @@ function RecordDetails({ record }) {
     <>
       <div>
         <h2>{batch.product_name}</h2>
-        <p className="technology-muted">{[`Партия №${batch.id}`, batch.sort_name, batch.source_place].filter(Boolean).join(" · ")}</p>
+        <p className="technology-muted">{[`Партия №${batch.id}`, batch.sort_name, batch.source_place].filter(Boolean).join(" — ")}</p>
       </div>
       {(batch.acquisition_date || batch.manual_name) && (
         <Facts items={[
@@ -150,7 +150,7 @@ function RecordRow({ record, onOpen, onEdit }) {
       <th scope="row">
         <strong>{batch.product_name}</strong>
         {rowStatus && <small>{exceeded ? "Превышен предел повторяемости" : "Расхождения в пределах повторяемости"}</small>}
-        <small>{[`Партия №${batch.id}`, batch.sort_name, batch.source_place].filter(Boolean).join(" · ")}</small>
+        <small>{[`Партия №${batch.id}`, batch.sort_name, batch.source_place].filter(Boolean).join(" — ")}</small>
       </th>
       <td>{processing.length ? processing.join(", ") : "Без обработки"}</td>
       <td className="technology-number">{latestStages.map((part) => (

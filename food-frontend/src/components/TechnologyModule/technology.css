@@ -215,18 +215,6 @@
   padding-block: 8px;
 }
 
-.technology-metric {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: .35rem .8rem;
-  padding: .5rem 0;
-  border-bottom: 1px solid #ddd;
-}
-.technology-metric summary, .technology-economics-details > summary { cursor: pointer; }
-.technology-metric details[open] { flex-basis: 100%; overflow-wrap: anywhere; }
-.technology-economics-details { margin: 1rem 0; }
-
 .technology-repeatability {
   padding: .6rem .8rem;
   border-radius: .4rem;
@@ -374,3 +362,66 @@
 .lab-fraction { display: inline-grid; vertical-align: middle; text-align: center; }
 .lab-fraction span { padding: 2px 6px; }
 .lab-fraction span + span { border-top: 1px solid currentColor; }
+
+.economics-price {
+  background: #f6f9f6;
+  padding: 16px;
+  border: 1px solid #dfe6df;
+  border-radius: 12px;
+}
+.economics-input {
+  display: flex;
+  align-items: center;
+  background: white;
+  padding-right: 12px;
+  border: 1px solid #d5d9d5;
+  border-radius: 10px;
+  color: #57605a;
+}
+.economics-input input {
+  width: 9em;
+  min-width: 0;
+  border: 0;
+  border-radius: inherit;
+  color: #202422;
+  padding: 10px;
+  font: inherit;
+}
+.technology-page .economics-info {
+  border-radius: 50%;
+  font-size: .85rem;
+  padding: 0;
+  width: 21px;
+  height: 21px;
+  min-height: 21px;
+  color: #285d30;
+}
+.economics-checks { list-style: none; padding: 0; margin: 8px 0; line-height: 1.7; }
+.economics-checks span { color: #286532; }
+.lab-section > .economics-metrics { display: table; }
+.economics-metrics th { overflow-wrap: anywhere; }
+.economics-bar {
+  margin: 10px 0;
+  display: flex;
+  background: #f1ce7b;
+  height: 12px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.economics-bar div { background: #79b288; }
+.economics-legend { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.economics-legend span::before {
+  content: "";
+  display: inline-block;
+  margin-right: 6px;
+  width: 10px;
+  height: 10px;
+  background: #79b288;
+  border-radius: 2px;
+}
+.economics-legend span:last-child::before { background: #f1ce7b; }
+@media (max-width: 600px) {
+  .lab-section > .economics-metrics { font-size: .875rem; }
+  .economics-metrics :is(th, td) { padding: 8px 3px; }
+  .lab-section .economics-metrics :is(th, td):nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
+}

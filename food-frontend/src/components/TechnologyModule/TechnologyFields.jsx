@@ -132,7 +132,7 @@ function MatchStatus({ matches }) {
 
 export function batchName(batch) {
   return [`№${batch.id}`, batch.product_name, batch.sort_name, batch.source_place, batch.acquisition_date]
-    .filter(Boolean).join(" · ");
+    .filter(Boolean).join(" — ");
 }
 
 export function BatchPicker({ value, onChange, error }) {
