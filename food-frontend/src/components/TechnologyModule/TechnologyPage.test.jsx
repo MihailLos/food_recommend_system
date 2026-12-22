@@ -298,3 +298,29 @@ test("shows processing losses as percentages and distinguishes missing data from
   fireEvent.click(screen.getByText("Сбросить фильтры"));
   expect(table.rows).toHaveLength(3);
 });
+
+test("compares each processing mass with the preceding stage of the same sequence", async () => {
+  getTechnologyRecord.mockResolvedValue({
+    ...record, weight_g: "234.50",
+    preprocessing: [{
+      id: 1, processing_name: "Очистка", weight_g: "198.90", is_cut: true,
+      heating: [
+        { id: 3, processing_name: "Варка", weight_g: "186.34", oil_used: false },
+        { id: 4, processing_name: "Жарка", weight_g: "198.90", uses_oil: true },
+      ],
+    }],
+    heating: [{ id: 5, processing_name: "Варка на пару", weight_g: "257.95" }],
+  });
+  render(<TechnologyPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Внесённые данные" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Открыть запись/ }));
+  const first = within((await screen.findByText("Вариант 1 · Очистка → Варка")).closest("section"));
+  expect(first.getByText("Масса до обработки").parentElement).toHaveTextContent("234,50 г");
+  expect(first.getByText("Масса после первичной обработки").parentElement).toHaveTextContent("35,60 г (15,18 %)");
+  expect(first.getByText("Масса после тепловой обработки").parentElement).toHaveTextContent("Уменьшение массы 12,56 г (6,31 %)");
+  expect(first.getByText("Не добавлялось")).toBeVisible();
+  expect(screen.getByText("Без изменений · 0,00 г (0,00 %)")).toBeVisible();
+  const direct = within(screen.getByText("Вариант 3 · Варка на пару").closest("section"));
+  expect(direct.getByText("Этап отсутствует")).toBeVisible();
+  expect(direct.getByText("Масса после тепловой обработки").parentElement).toHaveTextContent("Увеличение массы 23,45 г (10,00 %)");
+});

@@ -191,34 +191,74 @@ function AnalysisResults({ record }) {
   ));
 }
 
-function HeatingResults({ part }) {
+const massFormat = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+
+function massChange(before, after) {
+  if (before == null || after == null || Number(before) <= 0) return "Нет данных для сравнения";
+  // Compare integer micrograms to preserve the six decimal places stored for each weighing.
+  const start = Math.round(Number(before) * 1e6);
+  const delta = Math.round(Number(after) * 1e6) - start;
+  if (!delta) return "Без изменений · 0,00 г (0,00 %)";
+  const percent = Math.abs(delta) * 100 / start;
   return (
-    <Facts items={[
-      ["Тепловая обработка", part.processing_name], ["После нагрева", formatUnit(part.weight_g, "г")],
-      ["Температура среды при закладке", formatUnit(part.processing_temperature_celsius, "°C")],
-      ["Добавлено воды", formatUnit(part.added_water_g, "г")], ["Добавлено масла", formatUnit(part.added_oil_g, "г")],
-      ...(part.uses_oil && part.added_oil_g == null ? [["Масло использовали", "Да"]] : []),
-    ]} />
+    <>
+      <span aria-hidden="true">{delta > 0 ? "↑" : "↓"}</span>
+      <span className="technology-visually-hidden">{delta > 0 ? "Увеличение массы" : "Уменьшение массы"}</span>
+      {" "}{massFormat.format(Math.abs(delta) / 1e6)} г ({percent < 0.005 ? "< 0,01" : formatCalculatedPercent(percent)} %)
+    </>
+  );
+}
+
+function MassCard({ title, stage, previous }) {
+  return (
+    <div className="technology-mass-card">
+      <dt>{title}</dt>
+      <dd>{stage?.weight_g == null ? "—" : massFormat.format(stage.weight_g) + " г"}</dd>
+      <dd className="technology-muted">
+        {!stage ? "Этап отсутствует" : previous ? massChange(previous.weight_g, stage.weight_g) : "Исходный продукт"}
+      </dd>
+    </div>
   );
 }
 
 function ProcessingResults({ record }) {
-  return (
-    <>
-      <Facts items={[["Масса до обработки", formatUnit(record.weight_g, "г")]]} />
-      {record.preprocessing.map((part) => (
-        <section className="technology-subsection" key={part.id}>
+  const paths = record.preprocessing.flatMap(prep => prep.heating.length
+    ? prep.heating.map(heat => ({ prep, heat }))
+    : [{ prep }]);
+  paths.push(...record.heating.map(heat => ({ heat })));
+  if (!paths.length) paths.push({});
+
+  return paths.map(({ prep, heat }, index) => (
+    <section className="technology-stack technology-processing" key={heat ? `heat-${heat.id}` : `prep-${prep?.id}`}>
+      {paths.length > 1 && <h3>Вариант {index + 1} · {[prep?.processing_name, heat?.processing_name].filter(Boolean).join(" → ")}</h3>}
+      <dl className="technology-masses">
+        <MassCard title="Масса до обработки" stage={record} />
+        <MassCard title="Масса после первичной обработки" stage={prep} previous={record} />
+        <MassCard title="Масса после тепловой обработки" stage={heat} previous={prep || record} />
+      </dl>
+      {prep && (
+        <section className="technology-subsection">
+          <h3>Первичная обработка</h3>
           <Facts items={[
-            ["Первичная обработка", part.processing_name],
-            ["После первичной обработки", formatUnit(part.weight_g, "г")],
-            ["Продукт нарезали", part.is_cut ? "Да" : "Нет"],
+            ["Способ обработки", prep.processing_name],
+            ["Нарезка продукта", prep.is_cut ? "Да" : "Нет"],
           ]} />
-          {part.heating.map((heat) => <HeatingResults key={heat.id} part={heat} />)}
         </section>
-      ))}
-      {record.heating.map((part) => <HeatingResults key={part.id} part={part} />)}
-    </>
-  );
+      )}
+      {heat && (
+        <section className="technology-subsection">
+          <h3>Тепловая обработка</h3>
+          <Facts items={[
+            ["Способ обработки", heat.processing_name],
+            ["Температура среды при закладке", formatUnit(heat.processing_temperature_celsius, "°C")],
+            ["Добавлено воды", formatUnit(heat.added_water_g, "г")],
+            ["Добавлено масла", heat.added_oil_g != null ? formatUnit(heat.added_oil_g, "г")
+              : heat.uses_oil ? "Использовали, масса не указана" : heat.oil_used === false ? "Не добавлялось" : "—"],
+          ]} />
+        </section>
+      )}
+    </section>
+  ));
 }
 
 function RecordDetails({ record }) {

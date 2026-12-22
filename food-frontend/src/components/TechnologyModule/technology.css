@@ -295,3 +295,44 @@
   .loss-table tr > :nth-child(2) { left: auto; min-width: 160px; }
   .loss-table thead tr > :nth-child(2) { z-index: 2; }
 }
+
+.technology-processing { gap: 18px; }
+.technology-processing + .technology-processing { margin-top: 16px; }
+.technology-masses {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.technology-mass-card {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  gap: 6px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #dfe6df;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.technology-mass-card dt,
+.technology-mass-card .technology-muted,
+.technology-processing .technology-facts dt {
+  color: #57605a;
+  font-size: .9rem;
+  line-height: 1.4;
+}
+.technology-mass-card dd:first-of-type {
+  font-size: clamp(1.5rem, 3vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.technology-processing .technology-subsection { padding-top: 14px; gap: 12px; }
+.technology-processing .technology-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+}
+.technology-processing .technology-facts dd { margin-top: 3px; font-weight: 500; }
+@media (max-width: 700px) {
+  .technology-masses, .technology-processing .technology-facts { grid-template-columns: 1fr; }
+  .technology-mass-card { gap: 4px; padding: 12px; }
+}
