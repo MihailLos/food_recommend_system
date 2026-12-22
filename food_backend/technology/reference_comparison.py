@@ -16,13 +16,18 @@ DRY_LOSS_FIELDS = tuple(
 
 
 def reference_composition(product):
-    composition = {}
+    return reference_compositions([product.pk])[product.pk]
+
+
+def reference_compositions(product_ids):
+    compositions = {pk: {} for pk in product_ids}
     for relation, model in COMPOSITION_MODELS.items():
         fields = {
             field: key for (source, field), key in LOSS_FIELD_BY_NUTRIENT.items()
             if source == relation and key != "energy_value"
         }
-        for row in model.objects.filter(food_product=product).values(*fields):
+        for row in model.objects.filter(food_product_id__in=compositions.keys()).values("food_product_id", *fields):
+            composition = compositions[row.pop("food_product_id")]
             for field, value in row.items():
                 if value is None:
                     continue
@@ -30,7 +35,7 @@ def reference_composition(product):
                 if field.endswith("_mg_field"):
                     grams /= 1000
                 composition.setdefault(fields[field], set()).add(grams)
-    return composition
+    return compositions
 
 
 def build_reference_comparisons(record):
@@ -84,7 +89,7 @@ def calculate_reference(product, composition, steps, rules):
         return result
 
     mass = Decimal(100)
-    dry_mass = mass - water
+    initial_dry_mass = dry_mass = mass - water
     retained_components = {
         key: next(iter(values)) for key, values in composition.items() if len(values) == 1
     }
@@ -125,6 +130,8 @@ def calculate_reference(product, composition, steps, rules):
         result["applied_steps"].append(step.name)
 
     result["reference_pct"] = dry_mass / mass * 100
+    if initial_dry_mass:
+        result["dry_loss_pct"] = (initial_dry_mass - dry_mass) * 100 / initial_dry_mass
     return result
 
 

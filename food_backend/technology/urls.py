@@ -1,11 +1,13 @@
 from django.urls import path
 
 from .views import (
+    ReferenceLossesView,
     RecordEconomicsView, BatchListView, CatalogMatchView, JournalFiltersView, OptionsView, ProcessingTypeCreateView, RecordDetailView, RecordListView,
 )
 
 
 urlpatterns = [
+    path("reference-losses/", ReferenceLossesView.as_view(), name="technology-reference-losses"),
     path("records/", RecordListView.as_view(), name="technology-records"),
     path("records/<int:pk>/", RecordDetailView.as_view(), name="technology-record-detail"),
     path("records/<int:pk>/economics/", RecordEconomicsView.as_view(), name="technology-record-economics"),

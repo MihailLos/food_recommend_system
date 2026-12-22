@@ -41,3 +41,7 @@ export function getRecordEconomics(id, params, signal) {
 export function saveRecordPrice(id, values) {
   return client.put(`${base}/records/${id}/economics/`, values).then(({ data }) => data);
 }
+
+export function getReferenceLosses(signal) {
+  return client.get(`${base}/reference-losses/`, { signal }).then(({ data }) => data);
+}

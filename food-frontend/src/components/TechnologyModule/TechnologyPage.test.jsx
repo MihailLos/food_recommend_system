@@ -1,12 +1,13 @@
 import React from "react";
 import { fireEvent, render, screen, waitForElementToBeRemoved, within } from "@testing-library/react";
 import {
-  createProcessingType, createTechnologyRecord, getTechnologyMatches, getTechnologyOptions, getTechnologyRecord,
+  getReferenceLosses, createProcessingType, createTechnologyRecord, getTechnologyMatches, getTechnologyOptions, getTechnologyRecord,
   getTechnologyRecordFilters, listTechnologyRecords, updateTechnologyRecord, getRecordEconomics, saveRecordPrice,
 } from "../../api/technology";
 import TechnologyPage from "./TechnologyPage";
 
 jest.mock("../../api/technology", () => ({
+  getReferenceLosses: jest.fn(),
   getRecordEconomics: jest.fn(),
   saveRecordPrice: jest.fn(),
   createProcessingType: jest.fn(),
@@ -270,4 +271,27 @@ test("marks the journal row and explains why parallels 1 and 3 exceed the limit"
   fireEvent.click(await screen.findByRole("button", { name: "Лабораторные данные" }));
   expect(screen.getByText("№ 1 и № 3 · |14 − 14,4| = 0,4 п. п. > 0,2 п. п.")).toBeVisible();
   expect(screen.getByText(/Требуется повторное определение/)).toBeVisible();
+});
+
+test("shows processing losses as percentages and distinguishes missing data from zero", async () => {
+  getReferenceLosses.mockResolvedValue([
+    { id: 1, name: "Картофель", scope: "product", dry_loss: 16.6576, proteins: 3, fats: 0, c: 14, processing: "Варка" },
+    { id: 2, name: "Овощи", scope: "group", dry_loss: null, dry_loss_reason: "Нет состава", processing: "Мойка" },
+  ]);
+  render(<TechnologyPage />);
+  expect(getReferenceLosses).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Справочные данные"));
+  const table = await screen.findByRole("table", { name: /Потери при кулинарной обработке, %/ });
+  expect(within(table).getByText("16,66")).toBeInTheDocument();
+  expect(within(table).getByText("0")).toBeInTheDocument();
+  expect(within(table).getByLabelText("Нет состава")).toHaveTextContent("—");
+  fireEvent.click(screen.getByRole("button", { name: /Витамины/ }));
+  expect(within(table).getByText("14")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /СВ, %/ }));
+  expect(table.rows[1]).toHaveTextContent("Картофель");
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "овощ" } });
+  expect(table.rows).toHaveLength(2);
+  expect(table.rows[1]).toHaveTextContent("Овощи");
+  fireEvent.click(screen.getByText("Сбросить фильтры"));
+  expect(table.rows).toHaveLength(3);
 });

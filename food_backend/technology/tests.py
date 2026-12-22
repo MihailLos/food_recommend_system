@@ -113,3 +113,34 @@ class RepeatabilityTests(SimpleTestCase):
         self.assertEqual(check["status"], "passed")
         self.assertEqual(check["accepted_mean_pct"], "14.2")
         self.assertEqual(self.check("14.1")["status"], "unavailable")
+
+
+class ReferenceLossTests(SimpleTestCase):
+    def make_rule(self, **rates):
+        from catalog.utils.maps import RULE_FIELD_MAP
+        return SimpleNamespace(
+            pk=7, processing_id=5, processing=SimpleNamespace(pk=5, name="Жарка"),
+            product=SimpleNamespace(pk=1, name="Картофель", subtype=None, is_complex=False),
+            product_type_id=None, product_subtype_id=None,
+            **{**dict.fromkeys(("weight", *RULE_FIELD_MAP.values())), **rates},
+        )
+
+    def test_loss_uses_dry_mass_even_when_concentration_increases(self):
+        from .reference_losses import reference_row
+        composition = {1: {"water": {Decimal(80)}, "carbs": {Decimal(10)}}}
+        row = reference_row(self.make_rule(weight=40, carbs=20, fats=0), composition)
+        self.assertEqual(row["dry_loss"], 10)
+        self.assertEqual(row["fats"], 0)
+        self.assertIsNone(row["proteins"])
+
+    def test_group_rules_and_missing_rates_have_no_calculated_loss(self):
+        from .reference_losses import reference_row
+        entry = self.make_rule(weight=10)
+        self.assertIsNone(reference_row(entry, {1: {"water": {Decimal(80)}}})["dry_loss"])
+        entry.product = None
+        entry.product_type_id = SimpleNamespace(name="Овощи")
+        row = reference_row(entry, {})
+        self.assertEqual(row["name"], "Овощи")
+        self.assertEqual(row["scope"], "group")
+        self.assertIsNone(row["dry_loss"])
+        self.assertTrue(row["dry_loss_reason"])

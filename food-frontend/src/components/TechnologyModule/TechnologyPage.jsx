@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { getTechnologyOptions } from "../../api/technology";
 import TechnologyEntry from "./TechnologyEntry";
 import TechnologyJournal from "./TechnologyJournal";
+import ReferenceLosses from "./ReferenceLosses";
 import "./technology.css";
 
 const emptyOptions = { groups: [], subgroups: [], processing_types: [] };
@@ -51,7 +52,9 @@ export default function TechnologyPage() {
       <div className="technology-panel technology-actions technology-tabs" role="group" aria-label="Технологический модуль">
         <button type="button" aria-pressed={tab === "entry"} onClick={() => { setTab("entry"); setSaved(false); }}>Ввод данных</button>
         <button ref={journalTab} type="button" aria-pressed={tab === "journal"} onClick={() => setTab("journal")}>Внесённые данные</button>
+        <button type="button" aria-pressed={tab === "reference"} onClick={() => setTab("reference")}>Справочные данные</button>
       </div>
+      {tab === "reference" && <ReferenceLosses />}
       {tab === "entry" && optionsState === "loading" && <p role="status">Загрузка справочников…</p>}
       {tab === "entry" && optionsState === "error" && (
         <div className="technology-panel technology-actions" role="alert">
