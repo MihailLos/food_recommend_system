@@ -173,9 +173,12 @@ test("filters and sorts the journal, then edits an existing oil analysis", async
   await screen.findByRole("option", { name: /№3 · Морковь/ });
   fireEvent.change(screen.getByRole("combobox", { name: "Фильтр по партии" }), { target: { value: "3" } });
   fireEvent.change(screen.getByRole("combobox", { name: "Фильтр по обработке" }), { target: { value: "7" } });
-  fireEvent.click(screen.getByRole("button", { name: "Масса, г" }));
-  fireEvent.click(screen.getByRole("button", { name: "Масса, г" }));
+  fireEvent.click(screen.getByRole("button", { name: "Масса продукта после обработки, г" }));
+  fireEvent.click(screen.getByRole("button", { name: "Масса продукта после обработки, г" }));
   expect(listTechnologyRecords).toHaveBeenLastCalledWith(1, expect.anything(), { batch: "3", processing: "7", ordering: "-weight" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Содержание сухих веществ, %" }));
+  expect(listTechnologyRecords).toHaveBeenLastCalledWith(1, expect.anything(), { batch: "3", processing: "7", ordering: "dry_matter" });
 
   fireEvent.click(await screen.findByRole("button", { name: /Редактировать запись/ }));
   const editor = within(await screen.findByRole("heading", { name: "Редактирование записи" }).then((heading) => heading.parentElement));

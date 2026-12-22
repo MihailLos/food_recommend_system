@@ -466,8 +466,8 @@ export default function TechnologyJournal({ options, onProcessingTypeAdded }) {
                       <SelectOptions items={filterOptions?.processing ?? []} placeholder="Все способы" />
                     </select>
                   </SortHeader>
-                  <SortHeader {...sortProps} label="Масса, г" field="weight" numeric />
-                  <SortHeader {...sortProps} label="Сухие вещества, %" field="dry_matter" numeric />
+                  <SortHeader {...sortProps} label="Масса продукта после обработки, г" field="weight" numeric />
+                  <SortHeader {...sortProps} label="Содержание сухих веществ, %" field="dry_matter" numeric />
                   <th scope="col"><span className="technology-visually-hidden">Действия</span></th>
                 </tr>
               </thead>
