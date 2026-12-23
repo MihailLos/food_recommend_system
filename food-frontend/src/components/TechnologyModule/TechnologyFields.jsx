@@ -1,3 +1,5 @@
+import useTechnologyPreview from "./useTechnologyPreview";
+import { formatCalculatedPercent } from "./technologyFormat";
 import React, { useEffect, useId, useState } from "react";
 import { createProcessingType, getTechnologyMatches } from "../../api/technology";
 
@@ -33,8 +35,10 @@ export function SelectOptions({ items, placeholder }) {
   );
 }
 
-export function ProcessingPicker({ name, label, error, items, onAdded, initialValue }) {
-  const [selected, setSelected] = useState(initialValue ?? "");
+export function ProcessingPicker({ name, label, error, items, onAdded, selected, setSelected }) {
+  const [filter, setFilter] = useState("");
+  const filtered = items.filter(item => String(item.id) === String(selected)
+    || item.name.toLowerCase().includes(filter.trim().toLowerCase()));
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -53,6 +57,7 @@ export function ProcessingPicker({ name, label, error, items, onAdded, initialVa
       const item = await createProcessingType(trimmed);
       onAdded(item);
       setSelected(item.id);
+      setFilter("");
       setNewName("");
       setAdding(false);
     } catch (error) {
@@ -66,9 +71,11 @@ export function ProcessingPicker({ name, label, error, items, onAdded, initialVa
 
   return (
     <div className="technology-stack">
+      {items.length > 6 && <Field type="search" label={`Поиск — ${label.toLowerCase()}`} value={filter}
+        onChange={event => setFilter(event.target.value)} />}
       <Field name={name} label={label} required error={error} value={selected}
         onChange={(event) => setSelected(event.target.value)}
-        options={<SelectOptions items={items} placeholder="Выберите обработку" />} />
+        options={<SelectOptions items={filtered} placeholder={filtered.length ? "Выберите обработку" : "Нет совпадений"} />} />
       {adding ? (
         <>
           <Field name={`${name}.new`} label="Название нового способа" maxLength={255} autoFocus
@@ -137,11 +144,13 @@ export function batchName(batch) {
 
 export function BatchPicker({ value, onChange, error }) {
   const [search, setSearch] = useState("");
-  const matches = useMatches(`batches/?search=${encodeURIComponent(search.trim())}`);
+  const matches = useMatches(!value && `batches/?search=${encodeURIComponent(search.trim())}`);
   const items = matches.items.map((batch) => ({ id: batch.id, name: batchName(batch) }));
-  if (value && !items.some(({ id }) => String(id) === String(value.id))) {
-    items.unshift({ id: value.id, name: batchName(value) });
-  }
+  if (value) return <div className="entry-selection">
+    <strong>{batchName(value)}</strong>
+    <button type="button" onClick={() => onChange(null)}>Изменить выбор</button>
+    {error && <small className="technology-error">{error}</small>}
+  </div>;
   const placeholder = !matches.loading && !matches.failed && !items.length ? "Партии не найдены" : "Выберите партию";
   return (
     <>
@@ -158,7 +167,7 @@ export function BatchPicker({ value, onChange, error }) {
 }
 
 export function CatalogPicker({ groups, subgroups, value, onChange, error }) {
-  const [mode, setMode] = useState("browse");
+  const [mode, setMode] = useState("search");
   const [group, setGroup] = useState("");
   const [subgroup, setSubgroup] = useState("");
   const [search, setSearch] = useState("");
@@ -166,9 +175,9 @@ export function CatalogPicker({ groups, subgroups, value, onChange, error }) {
   const path = mode === "browse"
     ? subgroup && `catalog-products/?subgroup=${subgroup}`
     : query.length >= 2 && `catalog-products/?search=${encodeURIComponent(query)}`;
-  const matches = useMatches(path);
-  const items = [...matches.items];
-  if (value && !items.some(({ id }) => id === value.id)) items.unshift(value);
+  const matches = useMatches(!value && path);
+  const items = matches.items;
+  if (value) return <ReferenceSelection id={value.id} name={value.name} error={error} onChange={onChange} />;
 
   let placeholder = "Выберите продукт";
   if (!path) placeholder = mode === "browse" ? "Выберите подгруппу" : "Введите хотя бы 2 буквы";
@@ -177,8 +186,8 @@ export function CatalogPicker({ groups, subgroups, value, onChange, error }) {
   return (
     <fieldset className="technology-subsection">
       <legend>Соответствие в справочнике</legend>
-      <small>Необязательно</small>
-      <div className="technology-actions">
+      <small>Для сравнения со справочником выберите аналог. Запись можно сохранить и без него.</small>
+      <div className="technology-actions entry-switch">
         <Choice type="radio" name="catalogMode" checked={mode === "browse"} onChange={() => setMode("browse")}>
           По группе и подгруппе
         </Choice>
@@ -211,4 +220,22 @@ export function CatalogPicker({ groups, subgroups, value, onChange, error }) {
       <MatchStatus matches={matches} />
     </fieldset>
   );
+}
+
+export function ReferenceSelection({ id, name, onChange, error }) {
+  const preview = useTechnologyPreview(id ? { manual: id } : null);
+  const { group, subgroup, raw } = preview.data ?? {};
+  return <div className="entry-selection">
+    <div className="technology-stack">
+      <small>Продукт в справочнике</small>
+      <strong>{name ?? "Не выбран"}</strong>
+      {subgroup && <small>{[group, subgroup].filter(Boolean).join(" — ")}</small>}
+      {preview.loading && <small>Загрузка справочных данных…</small>}
+      {preview.error && <button type="button" onClick={preview.retry}>Загрузить справочные данные повторно</button>}
+      {raw && <span>{raw.reference_pct == null ? raw.reason :
+        `Сухие вещества до обработки — ${formatCalculatedPercent(raw.reference_pct, " %")}`}</span>}
+      {error && <small className="technology-error">{error}</small>}
+    </div>
+    {onChange && <button type="button" onClick={() => onChange(null)}>Изменить</button>}
+  </div>;
 }

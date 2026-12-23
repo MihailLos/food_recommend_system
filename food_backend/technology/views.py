@@ -17,6 +17,7 @@ from .models import (
     ProcessedProductData, ProcessingType, UnprocessedProductData,
 )
 from .economics import build_economics
+from .preview import PreviewInput, build_preview
 from .records import edit_parts, record_details, record_queryset, update_record
 from .reference_comparison import build_reference_comparisons
 from .reference_losses import reference_losses
@@ -295,3 +296,13 @@ class ReferenceLossesView(APIView):
 
     def get(self, request):
         return Response(reference_losses())
+
+
+class PreviewView(APIView):
+    permission_classes = [IsAdminUser]
+
+    @extend_schema(request=PreviewInput, responses={200: dict})
+    def post(self, request):
+        data = PreviewInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        return Response(build_preview(**data.validated_data))

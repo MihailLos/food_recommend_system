@@ -1,13 +1,14 @@
 import React from "react";
 import { fireEvent, render, screen, waitForElementToBeRemoved, within } from "@testing-library/react";
 import {
-  getReferenceLosses, createProcessingType, createTechnologyRecord, getTechnologyMatches, getTechnologyOptions, getTechnologyRecord,
+  previewTechnologyRecord, getReferenceLosses, createProcessingType, createTechnologyRecord, getTechnologyMatches, getTechnologyOptions, getTechnologyRecord,
   getTechnologyRecordFilters, listTechnologyRecords, updateTechnologyRecord, getRecordEconomics, saveRecordPrice,
 } from "../../api/technology";
 import TechnologyPage from "./TechnologyPage";
 
 jest.mock("../../api/technology", () => ({
   getReferenceLosses: jest.fn(),
+  previewTechnologyRecord: jest.fn(),
   getRecordEconomics: jest.fn(),
   saveRecordPrice: jest.fn(),
   createProcessingType: jest.fn(),
@@ -67,20 +68,20 @@ test("focuses the missing field, then saves a new weighing-based record and open
   expect(product).toHaveValue("Морковь");
   fill("Масса до обработки, г", "173,8");
   fireEvent.click(screen.getByLabelText("Добавить лабораторный анализ"));
-  fill("После какого вида обработки проводилось исследование?", "raw");
+  expect(screen.getByLabelText("Без обработки")).toBeChecked();
   fireEvent.click(screen.getByLabelText("Рассчитать по взвешиваниям"));
   fireEvent.click(screen.getByRole("button", { name: /Добавить параллель/ }));
   [
     ["Параллель 1", "10", "15", "10,5"],
     ["Параллель 2", "11", "16", "11,6126"],
   ].forEach(([name, m0, m1, m2]) => {
-    const row = within(screen.getByRole("group", { name }));
+    const row = within(screen.getByRole("row", { name }));
     fill("Тара m₀, г", m0, row);
     fill("Бюкс с навеской до сушки m₁, г", m1, row);
     fill("Бюкс с навеской после сушки m₂, г", m2, row);
   });
-  expect(screen.getByText("Сухой остаток 0,5 г — 10,00 %")).toBeInTheDocument();
-  expect(screen.getByText("Средний сухой остаток 0,5563 г — Сухие вещества 11,13 %")).toBeInTheDocument();
+  expect(screen.getByRole("row", { name: "Параллель 1" })).toHaveTextContent(/0,5.*10,00/);
+  expect(screen.getByText("Среднее").parentElement).toHaveTextContent(/0,5563.*11,13/);
 
   fireEvent.click(save);
   expect(await screen.findByText("Результаты сохранены.")).toBeInTheDocument();
@@ -117,9 +118,9 @@ test("adds a result to the selected batch using only the reported percentage", a
   fill("Масса до обработки, г", "180");
   fireEvent.click(screen.getByLabelText("Добавить тепловую обработку"));
   fill("Способ обработки", "7");
-  fill("Масса после нагрева, г", "160,5");
+  fill("Масса после тепловой обработки, г", "160,5");
   fireEvent.click(screen.getByLabelText("Добавить лабораторный анализ"));
-  fill("После какого вида обработки проводилось исследование?", "processed");
+  fireEvent.click(screen.getByLabelText("После тепловой обработки"));
   fireEvent.click(screen.getByLabelText("Внести готовый процент"));
   fill("Массовая доля сухих веществ, %", "10,25");
   fireEvent.click(screen.getByRole("button", { name: "Сохранить результаты" }));
@@ -153,7 +154,7 @@ test("adds a processing type to the shared dictionary and selects it for the rec
   expect(within(prep).getByRole("option", { name: "Запекание в фольге" })).toBeInTheDocument();
   fireEvent.click(screen.getByLabelText("Добавить первичную обработку"));
 
-  fill("Масса после нагрева, г", "160");
+  fill("Масса после тепловой обработки, г", "160");
   fireEvent.click(screen.getByRole("button", { name: "Сохранить результаты" }));
   expect(await screen.findByText("Результаты сохранены.")).toBeInTheDocument();
   expect(createTechnologyRecord).toHaveBeenCalledWith(expect.objectContaining({
@@ -186,13 +187,16 @@ test("filters and sorts the journal, then edits an existing oil analysis", async
   fireEvent.click(await screen.findByRole("button", { name: /Редактировать запись/ }));
   const editor = within(await screen.findByRole("heading", { name: "Редактирование записи" }).then((heading) => heading.parentElement));
   expect(editor.getByRole("combobox", { name: "Способ обработки" })).toHaveValue("7");
-  expect(editor.getByRole("textbox", { name: "Масса после нагрева, г" })).toHaveValue("160");
-  const first = within(editor.getByRole("group", { name: "Параллель 1" }));
+  expect(editor.getByRole("textbox", { name: "Масса после тепловой обработки, г" })).toHaveValue("160");
+  fireEvent.click(editor.getByText("Без учёта масла — необязательно"));
+  const oilRows = within(editor.getByRole("table", { name: "Параллели без учёта масла" }));
+  const first = within(oilRows.getByRole("row", { name: "Параллель 1" }));
   fill("Тара m₀, г (без учёта масла)", "10", first);
   fill("Бюкс с навеской до сушки m₁, г (без учёта масла)", "15", first);
   fill("Бюкс с навеской после сушки m₂, г (без учёта масла)", "10,4", first);
-  expect(first.getByText("Без учёта масла — Сухой остаток 0,4 г — 8,00 %")).toBeInTheDocument();
-  const second = within(editor.getByRole("group", { name: "Параллель 2" }));
+  expect(first.getByText("0,4")).toBeInTheDocument();
+  expect(first.getByText("8,00")).toBeInTheDocument();
+  const second = within(oilRows.getByRole("row", { name: "Параллель 2" }));
   fill("Массовая доля без учёта масла, %", "9", second);
   fill("Итоговая массовая доля без учёта масла по протоколу, %", "8,4", editor);
   fireEvent.click(editor.getByRole("button", { name: "Сохранить изменения" }));
@@ -407,4 +411,70 @@ test("starts at the last measured stage and keeps each analysis and calculation 
   expect(screen.queryByText("Углеводы")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "До обработки" }));
   expect(screen.getByText("11,13 %")).toBeVisible();
+});
+
+test("previews all weighings before save, hides stale results and confirms reset", async () => {
+  previewTechnologyRecord.mockResolvedValue({
+    analysis: { ...record.analyses[0], repeatability: {
+      status: "exceeded", limit_pp: "0.2", pairs: [{ first: 1, second: 2, difference_pp: "2.252", passed: false }],
+    } },
+    comparison: { reference_pct: 12, product_name: "Морковь", results: [{ basis: "measured", difference_pp: -0.874 }] },
+  });
+  render(<TechnologyPage />);
+  await waitForElementToBeRemoved(() => screen.queryByText("Загрузка справочников…"));
+  fireEvent.click(screen.getByLabelText("Добавить лабораторный анализ"));
+  fireEvent.click(screen.getByLabelText("Рассчитать по взвешиваниям"));
+  fireEvent.click(screen.getByRole("button", { name: /Добавить параллель/ }));
+  expect(within(screen.getByRole("row", { name: "Параллель 2" })).getByLabelText(/Тара/)).toHaveFocus();
+  for (const row of record.analyses[0].parallels) {
+    const scope = within(screen.getByRole("row", { name: "Параллель " + row.parallel_number }));
+    fill("Тара m₀, г", row.m0_g, scope);
+    fill("Бюкс с навеской до сушки m₁, г", row.m1_g, scope);
+    fill("Бюкс с навеской после сушки m₂, г", row.m2_g, scope);
+  }
+  expect(await screen.findByText("Превышен предел повторяемости")).toBeVisible();
+  expect(screen.getByText(/Пары с превышением — 1 и 2/)).toBeVisible();
+  expect(screen.getByText("12,00 %")).toBeVisible();
+  expect(screen.getByText("-0,87 п. п.")).toBeVisible();
+  expect(createTechnologyRecord).not.toHaveBeenCalled();
+  fill("Бюкс с навеской после сушки m₂, г", "99", within(screen.getByRole("row", { name: "Параллель 1" })));
+  expect(screen.queryByText("12,00 %")).not.toBeInTheDocument();
+  expect(screen.getByText(/После сушки масса больше/)).toBeVisible();
+  const confirm = jest.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  fireEvent.click(screen.getByText("Очистить форму"));
+  expect(screen.getByText(/После сушки масса больше/)).toBeVisible();
+  fireEvent.click(screen.getByText("Очистить форму"));
+  expect(screen.getByLabelText("Добавить лабораторный анализ")).not.toBeChecked();
+  confirm.mockRestore();
+});
+
+test("uses the linked batch and just the processing steps before sampling", async () => {
+  getTechnologyMatches.mockResolvedValue([{ ...batch, manual: 42, manual_name: "Морковь свежая" }]);
+  previewTechnologyRecord.mockImplementation(({ analysis }) => Promise.resolve(analysis
+    ? { analysis: { ...analysis, final_dry_matter_pct: 10 }, comparison: { reference_pct: 11, results: [] } }
+    : { raw: { reference_pct: 12 } }));
+  render(<TechnologyPage />);
+  fireEvent.click(screen.getByLabelText("Существующая партия"));
+  await screen.findByRole("option", { name: /Морковь/ });
+  fill("Партия", "3");
+  expect(await screen.findByText("Сухие вещества до обработки — 12,00 %")).toBeVisible();
+  fireEvent.click(screen.getByLabelText("Добавить первичную обработку"));
+  fireEvent.click(screen.getByLabelText("Добавить тепловую обработку"));
+  fill("Масса до обработки, г", "100");
+  fill("Масса после первичной обработки, г", "90");
+  fill("Масса после тепловой обработки, г", "81");
+  expect(screen.getByText(/9,00 г \(10,00 %\)/)).toBeVisible();
+  fill("Вид первичной обработки", "7");
+  fireEvent.click(screen.getByLabelText("Добавить лабораторный анализ"));
+  fireEvent.click(screen.getByLabelText("После первичной обработки"));
+  fireEvent.click(screen.getByLabelText("Внести готовый процент"));
+  fill("Массовая доля сухих веществ, %", "10");
+  expect(await screen.findByText("11,00 %")).toBeVisible();
+  expect(previewTechnologyRecord).toHaveBeenLastCalledWith({
+    manual: 42, preprocessing: 7, uses_oil: false,
+    analysis: { stage: "preprocessed", result_mode: "reported", reported_dry_matter_pct: "10" },
+  }, expect.anything());
+  fireEvent.click(screen.getByLabelText("После тепловой обработки"));
+  expect(screen.queryByText("11,00 %")).not.toBeInTheDocument();
+  expect(createTechnologyRecord).not.toHaveBeenCalled();
 });

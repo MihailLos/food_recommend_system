@@ -102,7 +102,7 @@ function RepeatabilityDetails({ check, count }) {
   );
 }
 
-function Analysis({ analysis, comparison, usesOil }) {
+export function Analysis({ analysis, comparison, usesOil, preview = false, missingMethod = false }) {
   const [withoutOil, setWithoutOil] = useState(false);
   const reported = analysis.result_mode === "reported";
   const basis = withoutOil ? "without_oil" : usesOil ? "with_oil" : "measured";
@@ -137,7 +137,7 @@ function Analysis({ analysis, comparison, usesOil }) {
           <dt>Справочное значение</dt>
           <dd>{fixed(comparison?.reference_pct, " %")}</dd>
           <dd className="technology-muted">{comparison?.reference_pct == null
-            ? "Сравнение недоступно из-за отсутствия справочных данных" : comparison.product_name}</dd>
+            ? (missingMethod ? "Выберите способ обработки для сравнения" : "Сравнение недоступно из-за отсутствия справочных данных") : comparison.product_name}</dd>
         </div>
         <div className="technology-mass-card">
           <dt>Отклонение от справочного</dt>
@@ -146,21 +146,24 @@ function Analysis({ analysis, comparison, usesOil }) {
           <dd className="technology-muted">{difference == null ? "Нет данных для сравнения" : direction}</dd>
         </div>
       </dl>
+      {preview && !missingMethod && comparison?.reason && <small>{comparison.reason}</small>}
       {comparison?.skipped_steps?.length > 0 && <small>В расчёте пропущены этапы без справочного правила — {comparison.skipped_steps.join(", ")}</small>}
       {available ? (
         <div className={`technology-repeatability technology-repeatability-${check.status}`}>
           <strong>{passed ? "Предел повторяемости не превышен" : "Превышен предел повторяемости"}</strong>
           <p>Максимальное расхождение — {spread(Math.max(...check.pairs.map(p => Number(p.difference_pp))), check.limit_pp)} п. п.
             Допустимое — {fixed(check.limit_pp)} п. п.{!passed && " Требуется повторное определение."}</p>
+          {preview && !passed && <p>Пары с превышением — {check.pairs.filter(p => !p.passed)
+            .map(p => `${p.first} и ${p.second} (${spread(p.difference_pp, check.limit_pp)} п. п.)`).join(", ")}</p>}
         </div>
       ) : <p className="technology-repeatability lab-neutral">{withoutOil
         ? "Повторяемость проверяется только для результатов с учётом масла."
         : "Проверка повторяемости недоступна. Нужны результаты как минимум двух параллелей."}</p>}
-      <div className="lab-sections" key={basis}>
+      {!preview && <div className="lab-sections" key={basis}>
         {!reported && (!withoutOil || analysis.oil_free_residue_count > 0 || count > 0) && <Weighings analysis={analysis} withoutOil={withoutOil} />}
         {available && <RepeatabilityDetails check={check} count={count} />}
         {comparison && <ReferenceDetails comparison={comparison} result={result} />}
-      </div>
+      </div>}
     </div>
   );
 }

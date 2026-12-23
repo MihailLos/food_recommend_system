@@ -1,7 +1,10 @@
-import React, { useId, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { createTechnologyRecord, updateTechnologyRecord } from "../../api/technology";
-import { batchName, BatchPicker, CatalogPicker, Choice, Field, ProcessingPicker, SelectOptions } from "./TechnologyFields";
-import { formatCalculatedPercent, formatNumber } from "./technologyFormat";
+import { batchName, BatchPicker, CatalogPicker, Choice, Field, ProcessingPicker, ReferenceSelection } from "./TechnologyFields";
+import EntryWeighings, { completeParallel, decimal, oilFreePercent, parallelValues } from "./EntryWeighings";
+import { Analysis } from "./AnalysisResults";
+import { massChange } from "./massChange";
+import useTechnologyPreview from "./useTechnologyPreview";
 import { initialRecordForm } from "./technologyRecordForm";
 
 const stages = [
@@ -9,15 +12,6 @@ const stages = [
   { id: "preprocessed", name: "После первичной обработки" },
   { id: "processed", name: "После тепловой обработки" },
 ];
-
-const masses = [
-  ["m0_g", "Тара m₀, г"],
-  ["m1_g", "Бюкс с навеской до сушки m₁, г"],
-  ["m2_g", "Бюкс с навеской после сушки m₂, г"],
-];
-const oilFreeMasses = masses.map(([key]) => key.replace("_g", "_without_oil_g"));
-const oilFreeResidue = "reported_dry_residue_without_oil_g";
-const oilFreePercent = "reported_dry_matter_without_oil_pct";
 
 function validationMessages(value, path = "", messages = {}) {
   if (typeof value === "string") {
@@ -32,12 +26,11 @@ function validationMessages(value, path = "", messages = {}) {
   return messages;
 }
 
-function buildPayload(form, { batch, manual, preprocessing, heating, analyze, resultMode, parallels, oilUsed, showOilResults, record }) {
-  const fields = new FormData(form);
+function buildPayload(fields, { batch, manual, preprocessing, heating, analyze, analysis, oilUsed, record }) {
   const field = (name) => String(fields.get(name) ?? "").trim();
-  const decimal = (name) => field(name).replace(",", ".") || null;
+  const numberField = name => decimal(field(name));
 
-  const payload = { weight_g: decimal("weight_g") };
+  const payload = { weight_g: numberField("weight_g") };
   if (record) payload.edit_version = record.edit_version;
   if (batch) {
     payload.batch_id = batch.id;
@@ -53,109 +46,86 @@ function buildPayload(form, { batch, manual, preprocessing, heating, analyze, re
   if (preprocessing) {
     payload.preprocessing = {
       cpt: Number(field("preprocessing.cpt")),
-      weight_g: decimal("preprocessing.weight_g"),
+      weight_g: numberField("preprocessing.weight_g"),
       is_cut: fields.has("preprocessing.is_cut"),
     };
   }
   if (heating) {
     payload.heating = {
       cpt: Number(field("heating.cpt")),
-      weight_g: decimal("heating.weight_g"),
-      processing_temperature_celsius: decimal("heating.processing_temperature_celsius"),
-      added_water_g: decimal("heating.added_water_g"),
-      added_oil_g: decimal("heating.added_oil_g"),
+      weight_g: numberField("heating.weight_g"),
+      processing_temperature_celsius: numberField("heating.processing_temperature_celsius"),
+      added_water_g: numberField("heating.added_water_g"),
+      added_oil_g: numberField("heating.added_oil_g"),
     };
     if (oilUsed) payload.heating.oil_used = true;
     else if (record && initialRecordForm(record).heating?.oil_used != null) payload.heating.oil_used = false;
   }
-  if (analyze) {
-    payload.analysis = { stage: field("analysis.stage"), result_mode: resultMode };
-    if (showOilResults) payload.analysis[oilFreePercent] = decimal(`analysis.${oilFreePercent}`);
-    if (resultMode === "reported") {
-      payload.analysis.reported_dry_matter_pct = decimal("analysis.reported_dry_matter_pct");
-    } else {
-      payload.analysis.parallels = parallels.map((row, index) => {
-        const keys = masses.map(([key]) => key);
-        if (showOilResults) keys.push(...oilFreeMasses, oilFreeResidue, oilFreePercent);
-        const values = Object.fromEntries(keys.map((key) => [key, decimal(`analysis.parallels.${index}.${key}`)]));
-        if (row.parallel_number != null) values.parallel_number = row.parallel_number;
-        return values;
-      });
-    }
-  }
+  if (analyze) payload.analysis = analysis;
   return payload;
 }
 
-function calculateParallel(row, keys = masses.map(([key]) => key)) {
-  const values = keys.map((key) => row[key]?.trim().replace(",", "."));
-  if (!values.every((value) => /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value ?? ""))) return null;
-  const [m0, m1, m2] = values.map(Number);
-  if (![m0, m1, m2].every(Number.isFinite) || m0 < 0 || m1 <= m0 || m2 < m0 || m2 > m1) return null;
-  return { residue: m2 - m0, percent: (m2 - m0) * 100 / (m1 - m0) };
+function SectionTitle({ number, children }) {
+  return <h2 className="entry-title"><span aria-hidden="true">{number}</span>{children}</h2>;
 }
 
-function Weighings({ rows, onEdit, onAdd, onRemove, errors, showOilResults }) {
-  const results = rows.map((row) => calculateParallel(row));
-  const average = (key) => results.reduce((total, row) => total + row[key], 0) / results.length;
-  return (
-    <div className="technology-stack">
-      {rows.map((row, index) => {
-        const path = `analysis.parallels.${index}`;
-        const hasOilFreeMass = oilFreeMasses.some((key) => row[key]?.trim());
-        const corrected = calculateParallel(row, oilFreeMasses);
-        return (
-          <fieldset className="technology-subsection" key={row.id}>
-            <legend>Параллель {row.parallel_number ?? index + 1}</legend>
-            <div className="technology-grid technology-grid-three">
-              {masses.map(([key, label], massIndex) => (
-                <div className="technology-stack" key={key}>
-                  <Field name={`${path}.${key}`} label={label} hint={showOilResults ? "С учётом масла в навеске" : undefined}
-                    required inputMode="decimal" value={row[key] ?? ""}
-                    onChange={(event) => onEdit(row.id, key, event.target.value)} error={errors[`${path}.${key}`]} />
-                  {showOilResults && <Field name={`${path}.${oilFreeMasses[massIndex]}`}
-                    label={`${label} (без учёта масла)`} hint="Необязательно" inputMode="decimal"
-                    value={row[oilFreeMasses[massIndex]] ?? ""}
-                    onChange={(event) => onEdit(row.id, oilFreeMasses[massIndex], event.target.value)}
-                    error={errors[`${path}.${oilFreeMasses[massIndex]}`]} />}
-                </div>
-              ))}
-            </div>
-            <div className="technology-actions">
-              {results[index] && <span>{showOilResults && "С учётом масла — "}Сухой остаток {formatNumber(results[index].residue)} г — {formatCalculatedPercent(results[index].percent, " %")}</span>}
-              {rows.length > 1 && <button type="button" onClick={() => onRemove(row.id)}
-                aria-label={`Убрать параллель ${index + 1}`}>Убрать</button>}
-            </div>
-            {showOilResults && (hasOilFreeMass ? (
-              <p>{corrected
-                ? `Без учёта масла — Сухой остаток ${formatNumber(corrected.residue)} г — ${formatCalculatedPercent(corrected.percent, " %")}`
-                : "Для расчёта без учёта масла заполните все три массы."}</p>
-            ) : (
-              <div className="technology-grid">
-                {[[oilFreeResidue, "Сухой остаток без учёта масла, г"], [oilFreePercent, "Массовая доля без учёта масла, %"]]
-                  .map(([key, label]) => <Field key={key} name={`${path}.${key}`} label={label} hint="Вручную, если известно"
-                    inputMode="decimal" value={row[key] ?? ""} onChange={(event) => onEdit(row.id, key, event.target.value)}
-                    error={errors[`${path}.${key}`]} />)}
-              </div>
-            ))}
-          </fieldset>
-        );
-      })}
-      <div>
-        <button type="button" name="analysis.parallels" onClick={onAdd}>+ Добавить параллель</button>
-        {errors["analysis.parallels"] && <p className="technology-error">{errors["analysis.parallels"]}</p>}
-      </div>
-      {results.every(Boolean) && (
-        <p>{showOilResults && "С учётом масла — "}Средний сухой остаток {formatNumber(average("residue"))} г — Сухие вещества {formatCalculatedPercent(average("percent"), " %")}</p>
-      )}
+function Switch({ name, label, options, value, onChange, error }) {
+  const id = useId();
+  return <fieldset className="entry-options">
+    <legend>{label} <span className="technology-required" aria-hidden="true">*</span></legend>
+    <div className="technology-actions entry-switch">
+      {options.map(item => <Choice key={item.id} name={name} type="radio" value={item.id} required
+        aria-invalid={Boolean(error)} aria-describedby={error ? id : undefined}
+        checked={value === item.id} onChange={() => onChange(item.id)}>{item.name}</Choice>)}
     </div>
-  );
+    {error && <small id={id} className="technology-error">{error}</small>}
+  </fieldset>;
 }
 
-export default function TechnologyEntry({ options, onProcessingTypeAdded, onSaved, record, onCancel }) {
+function MassInput({ name, label, enabled = true, previous, value, onChange, error }) {
+  const grams = input => {
+    const number = decimal(input);
+    return number && /^\+?(?:\d{1,8}(?:\.\d{0,6})?|\.\d{1,6})$/.test(number) ? Number(number) : null;
+  };
+  return <div className="technology-mass-card entry-mass">
+    <Field name={name} label={label} required={enabled} disabled={!enabled} inputMode="decimal"
+      value={enabled ? value : ""} onChange={event => onChange(event.target.value)} error={enabled && error} />
+    <small>{!enabled ? "Этап не выбран" : previous === undefined ? "Исходный продукт"
+      : massChange(grams(previous), grams(value))}</small>
+  </div>;
+}
+
+function Preview({ payload, missingMethod }) {
+  const { data, error, loading, retry } = useTechnologyPreview(payload);
+  if (!payload) return null;
+  return <div className="entry-preview technology-stack" aria-live="polite">
+    <h3>Предварительный результат</h3>
+    {loading && <small>Проверяем данные…</small>}
+    {error && (error.response?.status === 400
+      ? <small className="technology-error">{Object.values(validationMessages(error.response.data)).join(" ")}</small>
+      : <div className="technology-actions">Не удалось загрузить расчёт.<button type="button" onClick={retry}>Повторить</button></div>)}
+    {data && <Analysis analysis={data.analysis} comparison={data.comparison} usesOil={payload.uses_oil}
+      preview missingMethod={missingMethod} />}
+  </div>;
+}
+
+export default function TechnologyEntry(props) {
+  const [reset, setReset] = useState(0);
+  return <EntryForm key={reset} {...props} onReset={() => {
+    if (window.confirm("Очистить форму? Все несохранённые данные будут удалены.")) setReset(n => n + 1);
+  }} />;
+}
+
+function EntryForm({ onReset, options, onProcessingTypeAdded, onSaved, record, onCancel }) {
   const initial = initialRecordForm(record);
   const [batchMode, setBatchMode] = useState("new");
   const [batch, setBatch] = useState(null);
   const [editBatch, setEditBatch] = useState(false);
+  const [draft, setDraft] = useState(record?.batch ?? {});
+  const batchField = key => ({
+    value: draft[key] ?? "",
+    onChange: event => setDraft({ ...draft, [key]: event.target.value }),
+  });
   const [manual, setManual] = useState(() => record?.batch.manual
     ? { id: record.batch.manual, name: record.batch.manual_name } : null);
   const [preprocessing, setPreprocessing] = useState(Boolean(initial.prep));
@@ -171,7 +141,9 @@ export default function TechnologyEntry({ options, onProcessingTypeAdded, onSave
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState("");
-  const modeErrorId = useId();
+  const [cut, setCut] = useState(Boolean(initial.prep?.is_cut));
+  const [temperature, setTemperature] = useState(initial.heating?.processing_temperature_celsius ?? "");
+  const [water, setWater] = useState(initial.heating?.added_water_g ?? "");
   const usesOil = oilUsed || Number(addedOil.trim().replace(",", ".")) > 0;
   const showOilResults = heating && stage === "processed" && usesOil;
   const removesSavedData = record && (
@@ -184,6 +156,48 @@ export default function TechnologyEntry({ options, onProcessingTypeAdded, onSave
     id === "raw" || (id === "preprocessed" && preprocessing) || (id === "processed" && heating),
   );
 
+  const [weight, setWeight] = useState(record?.weight_g ?? "");
+  const [prepWeight, setPrepWeight] = useState(initial.prep?.weight_g ?? "");
+  const [heatWeight, setHeatWeight] = useState(initial.heating?.weight_g ?? "");
+  const [prepMethod, setPrepMethod] = useState(initial.prep?.cpt ?? "");
+  const [heatMethod, setHeatMethod] = useState(initial.heating?.cpt ?? "");
+  const [reported, setReported] = useState(initial.analysis?.reported_dry_matter_pct ?? "");
+  const [oilReported, setOilReported] = useState(initial.analysis?.[oilFreePercent] ?? "");
+  const selectedBatch = record ? (editBatch ? null : record.batch) : (batchMode === "existing" ? batch : null);
+  const manualId = selectedBatch ? selectedBatch.manual : (record || batchMode === "new") ? manual?.id : null;
+  const activeStage = selectedStages.length === 1 ? "raw" : stage;
+  const hasPrep = preprocessing && activeStage !== "raw";
+  const hasHeat = activeStage === "processed";
+  const missingMethod = Boolean((hasPrep && !prepMethod) || (hasHeat && !heatMethod));
+  const savedMax = Math.max(0, ...(initial.analysis?.parallels ?? []).map(row => row.parallel_number));
+  let next = savedMax;
+  const rows = parallels.map(row => ({ ...row, number: row.parallel_number ?? ++next }));
+  const analysis = {
+    stage: activeStage, result_mode: resultMode,
+    ...(showOilResults && { [oilFreePercent]: decimal(oilReported) }),
+    ...(resultMode === "reported" ? { reported_dry_matter_pct: decimal(reported) }
+      : { parallels: rows.map(row => parallelValues(row, showOilResults)) }),
+  };
+  const ready = activeStage && resultMode && (resultMode === "reported" ? decimal(reported) != null
+    : rows.every(row => completeParallel(row, showOilResults)));
+  const preview = ready ? {
+    manual: missingMethod ? null : manualId ?? null,
+    ...(hasPrep && prepMethod && { preprocessing: Number(prepMethod) }),
+    ...(hasHeat && heatMethod && { heating: Number(heatMethod) }),
+    uses_oil: showOilResults,
+    analysis: resultMode === "reported" ? analysis : {
+      ...analysis, parallels: analysis.parallels.map((row, i) => ({ ...row, parallel_number: rows[i].number })),
+    },
+  } : null;
+  const onEdit = (id, field, value) => setParallels(items => items.map(row => row.id === id ? { ...row, [field]: value } : row));
+  const focusNew = useRef(false);
+  const formRef = useRef(null);
+  useEffect(() => {
+    if (!focusNew.current) return;
+    focusNew.current = false;
+    formRef.current.elements.namedItem(`analysis.parallels.${parallels.length - 1}.m0_g`)?.focus();
+  }, [parallels.length]);
+
   const clearField = (name) => setErrors((current) => {
     if (!Object.keys(current).some((key) => key === name || key.startsWith(`${name}.`))) return current;
     return Object.fromEntries(Object.entries(current).filter(([key]) => key !== name && !key.startsWith(`${name}.`)));
@@ -192,6 +206,8 @@ export default function TechnologyEntry({ options, onProcessingTypeAdded, onSave
   const focusError = (form, messages) => {
     const invalid = [...form.elements].find((input) => Object.hasOwn(messages, input.name) && !input.disabled);
     if (invalid) {
+      const details = invalid.closest("details");
+      if (details) details.open = true;
       invalid.focus({ preventScroll: true });
       invalid.scrollIntoView?.({ block: "center" });
     }
@@ -203,10 +219,14 @@ export default function TechnologyEntry({ options, onProcessingTypeAdded, onSave
     if (saving) return;
     const form = event.currentTarget;
     const missing = {};
+    const fields = new FormData(form);
     for (const input of form.elements) {
       if (input.disabled || !input.required) continue;
-      if (input.type === "radio" ? !resultMode : !input.value.trim()) {
-        missing[input.name] = input.type === "radio" ? "Выберите способ получения результата." : "Заполните обязательное поле.";
+      if (input.type === "radio") {
+        if (!fields.has(input.name)) missing[input.name] = input.name === "analysis.stage"
+          ? "Выберите этап отбора пробы." : "Выберите способ получения результата.";
+      } else if (!input.value.trim()) {
+        missing[input.name] = "Заполните обязательное поле.";
       }
     }
     setFailure("");
@@ -217,9 +237,8 @@ export default function TechnologyEntry({ options, onProcessingTypeAdded, onSave
     }
     setSaving(true);
     try {
-      const selectedBatch = record ? (editBatch ? null : record.batch) : (batchMode === "existing" ? batch : null);
-      const payload = buildPayload(form, { batch: selectedBatch, manual, preprocessing,
-        heating, analyze, resultMode, parallels, oilUsed: usesOil, showOilResults, record });
+      const payload = buildPayload(fields, { batch: selectedBatch, manual, preprocessing,
+        heating, analyze, analysis, oilUsed: usesOil, record });
       if (record) await updateTechnologyRecord(record.id, payload);
       else await createTechnologyRecord(payload);
       onSaved();
@@ -244,16 +263,18 @@ export default function TechnologyEntry({ options, onProcessingTypeAdded, onSave
   };
 
   const props = (name, label, extra) => ({ name, label, ...extra, error: errors[name] });
-  const processingPicker = (name, label, initialValue) => (
+  const processingPicker = (name, label, selected, setSelected) => (
     <ProcessingPicker name={name} label={label} error={errors[name]} items={options.processing_types}
-      initialValue={initialValue}
+      selected={selected} setSelected={setSelected}
       onAdded={(item) => { onProcessingTypeAdded(item); clearField(name); }} />
   );
 
   return (
-    <form className="technology-stack" noValidate onSubmit={submit} onChange={(event) => clearField(event.target.name)}>
+    <form ref={formRef} className="technology-stack technology-entry" onKeyDown={event => {
+      if (event.key === "Enter" && event.target.type === "search") event.preventDefault();
+    }} noValidate onSubmit={submit} onChange={(event) => clearField(event.target.name)}>
       <section className="technology-panel">
-        <h2>Основные данные о продукте</h2>
+        <SectionTitle number={1}>Продукт и партия</SectionTitle>
         {record ? (
           <div>
             <p>{batchName(record.batch)}</p>
@@ -262,7 +283,7 @@ export default function TechnologyEntry({ options, onProcessingTypeAdded, onSave
               clearField("batch");
             }}>Изменить сведения о партии во всех её записях</Choice>
           </div>
-        ) : <div className="technology-actions" role="group" aria-label="Выбор партии">
+        ) : <div className="technology-actions entry-switch" role="group" aria-label="Выбор партии">
           <Choice type="radio" name="batchMode" checked={batchMode === "new"}
             onChange={() => { setBatchMode("new"); clearField("batch_id"); }}>Новая партия</Choice>
           <Choice type="radio" name="batchMode" checked={batchMode === "existing"}
@@ -271,122 +292,123 @@ export default function TechnologyEntry({ options, onProcessingTypeAdded, onSave
         {(record ? editBatch : batchMode === "new") && (
           <>
             <div className="technology-grid technology-new-batch">
-              <Field {...props("batch.product_name", "Название продукта", { required: true, maxLength: 120, defaultValue: record?.batch.product_name })} />
-              <Field {...props("batch.sort_name", "Сорт (разновидность продукта)", { hint: "Необязательно", defaultValue: record?.batch.sort_name ?? "" })} />
-              <Field {...props("batch.source_place", "Происхождение (страна и/или город происхождения)", { hint: "Необязательно", defaultValue: record?.batch.source_place ?? "" })} />
-              <Field {...props("batch.acquisition_date", "Дата приобретения", { hint: "Необязательно", type: "date", defaultValue: record?.batch.acquisition_date ?? "" })} />
+              <Field {...props("batch.product_name", "Название продукта", { required: true, maxLength: 120, ...batchField("product_name") })} />
+              <Field {...props("batch.sort_name", "Сорт или разновидность", { hint: "Необязательно", ...batchField("sort_name") })} />
+              <Field {...props("batch.source_place", "Происхождение (страна или город)", { hint: "Необязательно", ...batchField("source_place") })} />
+              <Field {...props("batch.acquisition_date", "Дата приобретения", { hint: "Необязательно", type: "date", ...batchField("acquisition_date") })} />
             </div>
             <CatalogPicker groups={options.groups} subgroups={options.subgroups} value={manual} onChange={setManual}
               error={errors["batch.manual"]} />
           </>
         )}
         {!record && batchMode === "existing" && <BatchPicker value={batch} onChange={setBatch} error={errors.batch_id} />}
-        <div className="technology-grid">
-          <Field {...props("weight_g", "Масса до обработки, г", { required: true, inputMode: "decimal", defaultValue: record?.weight_g })} />
+        {selectedBatch && <ReferenceSelection id={selectedBatch.manual} name={selectedBatch.manual_name} />}
+      </section>
+
+      <section className="technology-panel">
+        <SectionTitle number={2}>Кулинарная обработка</SectionTitle>
+        <div className="technology-actions">
+          <Choice type="checkbox" checked={preprocessing} onChange={event => {
+            setPreprocessing(event.target.checked);
+            clearField("analysis.stage");
+            if (stage === "preprocessed") setStage("");
+            clearField("preprocessing");
+          }}>Добавить первичную обработку</Choice>
+          <Choice type="checkbox" checked={heating} onChange={event => {
+            setHeating(event.target.checked);
+            clearField("analysis.stage");
+            if (stage === "processed") setStage("");
+            clearField("heating");
+          }}>Добавить тепловую обработку</Choice>
         </div>
+        <div className="technology-masses">
+          <MassInput {...props("weight_g", "Масса до обработки, г")} value={weight} onChange={setWeight} />
+          <MassInput {...props("preprocessing.weight_g", "Масса после первичной обработки, г")}
+            enabled={preprocessing} previous={weight} value={prepWeight} onChange={setPrepWeight} />
+          <MassInput {...props("heating.weight_g", "Масса после тепловой обработки, г")}
+            enabled={heating} previous={preprocessing ? prepWeight : weight} value={heatWeight} onChange={setHeatWeight} />
+        </div>
+        {preprocessing && <fieldset className="technology-subsection">
+          <legend>Первичная обработка</legend>
+          <div className="technology-grid">
+            {processingPicker("preprocessing.cpt", "Вид первичной обработки", prepMethod, setPrepMethod)}
+            <Choice name="preprocessing.is_cut" type="checkbox" checked={cut} onChange={e => setCut(e.target.checked)}>Продукт нарезали</Choice>
+          </div>
+        </fieldset>}
+        {heating && <fieldset className="technology-subsection">
+          <legend>Тепловая обработка</legend>
+          <div className="technology-grid technology-grid-three">
+            {processingPicker("heating.cpt", "Способ обработки", heatMethod, setHeatMethod)}
+            <Field {...props("heating.processing_temperature_celsius", "Температура среды при закладке, °C",
+              { inputMode: "decimal", value: temperature, onChange: e => setTemperature(e.target.value) })} />
+            <Field {...props("heating.added_water_g", "Добавлено воды, г",
+              { inputMode: "decimal", value: water, onChange: e => setWater(e.target.value) })} />
+          </div>
+          <Choice type="checkbox" checked={usesOil} onChange={event => {
+            setOilUsed(event.target.checked);
+            if (!event.target.checked) setAddedOil("");
+            clearField("analysis");
+            clearField("heating.added_oil_g");
+          }}>При обработке использовали масло</Choice>
+          {usesOil && <Field {...props("heating.added_oil_g", "Добавлено масла, г", { hint: "Если известно", inputMode: "decimal",
+            value: addedOil, onChange: event => setAddedOil(event.target.value) })} />}
+        </fieldset>}
       </section>
 
       <section className="technology-panel">
-        <h2>Обработка</h2>
-        <Choice type="checkbox" checked={preprocessing} onChange={(event) => {
-          setPreprocessing(event.target.checked);
-          if (!event.target.checked && stage === "preprocessed") setStage("");
-          clearField("preprocessing");
-        }}>Добавить первичную обработку</Choice>
-        {preprocessing && (
-          <div className="technology-grid">
-            {processingPicker("preprocessing.cpt", "Вид первичной обработки", initial.prep?.cpt)}
-            <Field {...props("preprocessing.weight_g", "Масса после первичной обработки, г", { required: true, inputMode: "decimal", defaultValue: initial.prep?.weight_g })} />
-            <Choice type="checkbox" name="preprocessing.is_cut" defaultChecked={initial.prep?.is_cut}>Продукт нарезали</Choice>
-          </div>
-        )}
-        <Choice type="checkbox" checked={heating} onChange={(event) => {
-          setHeating(event.target.checked);
-          if (!event.target.checked && stage === "processed") setStage("");
-          clearField("heating");
-        }}>Добавить тепловую обработку</Choice>
-        {heating && (
-          <div className="technology-grid">
-            {processingPicker("heating.cpt", "Способ обработки", initial.heating?.cpt)}
-            <Field {...props("heating.weight_g", "Масса после нагрева, г", { required: true, inputMode: "decimal", defaultValue: initial.heating?.weight_g })} />
-            <Field {...props("heating.processing_temperature_celsius", "Температура среды при закладке, °C", { hint: "Если известно", inputMode: "decimal", defaultValue: initial.heating?.processing_temperature_celsius ?? "" })} />
-            <Field {...props("heating.added_water_g", "Добавлено воды, г", { hint: "Если известно", inputMode: "decimal", defaultValue: initial.heating?.added_water_g ?? "" })} />
-            <Field {...props("heating.added_oil_g", "Добавлено масла, г", { hint: "Если известно", inputMode: "decimal",
-              value: addedOil, onChange: (event) => setAddedOil(event.target.value) })} />
-            <Choice type="checkbox" checked={usesOil} onChange={(event) => {
-              setOilUsed(event.target.checked);
-              if (!event.target.checked) setAddedOil("");
-              clearField("analysis");
-            }}>При обработке использовали масло</Choice>
-          </div>
-        )}
-      </section>
-
-      <section className="technology-panel">
-        <h2>Сухие вещества</h2>
-        <Choice type="checkbox" checked={analyze} onChange={(event) => {
+        <SectionTitle number={3}>Лабораторные данные</SectionTitle>
+        <Choice type="checkbox" checked={analyze} onChange={event => {
           setAnalyze(event.target.checked);
           clearField("analysis");
         }}>Добавить лабораторный анализ</Choice>
-        {analyze && (
-          <>
-            <div className="technology-grid">
-              <Field {...props("analysis.stage", "После какого вида обработки проводилось исследование?", {
-                required: true, value: stage, onChange: (event) => setStage(event.target.value),
-                options: <SelectOptions items={selectedStages} placeholder="Выберите стадию" />,
+        {analyze && <>
+          <Switch name="analysis.stage" label="На каком этапе взяли пробу?" options={selectedStages}
+            value={activeStage} onChange={setStage} error={errors["analysis.stage"]} />
+          <Switch name="analysis.result_mode" label="Как получен результат?" options={[
+            { id: "reported", name: "Внести готовый процент" },
+            { id: "weighings", name: "Рассчитать по взвешиваниям" },
+          ]} value={resultMode} onChange={mode => {
+            setResultMode(mode);
+            clearField("analysis.parallels");
+            clearField("analysis.reported_dry_matter_pct");
+          }} error={errors["analysis.result_mode"]} />
+          {resultMode === "reported" && <Field {...props("analysis.reported_dry_matter_pct", showOilResults
+            ? "Массовая доля сухих веществ с учётом масла, %" : "Массовая доля сухих веществ, %",
+          { required: true, inputMode: "decimal", value: reported, onChange: e => setReported(e.target.value) })} />}
+          {resultMode === "weighings" && <>
+            {showOilResults && <h3>С учётом масла</h3>}
+            <EntryWeighings rows={rows} errors={errors} onEdit={onEdit} onAdd={() => {
+              const id = nextParallel.current++;
+              focusNew.current = true;
+              setParallels(items => [...items, { id }]);
+              clearField("analysis.parallels");
+            }} onRemove={id => {
+              setParallels(items => items.filter(row => row.id !== id));
+              clearField("analysis.parallels");
+            }} />
+          </>}
+          {showOilResults && resultMode && <details className="entry-oil">
+            <summary>Без учёта масла — необязательно</summary>
+            <div className="technology-stack">
+              {resultMode === "weighings" && <>
+                <small>Введите три массы или укажите готовые значения в двух последних столбцах.</small>
+                <EntryWeighings rows={rows} errors={errors} onEdit={onEdit} oil />
+              </>}
+              <Field {...props(`analysis.${oilFreePercent}`, "Итоговая массовая доля без учёта масла по протоколу, %", {
+                hint: "Если значение указано, оно имеет приоритет перед средним по параллелям.",
+                inputMode: "decimal", value: oilReported, onChange: e => setOilReported(e.target.value),
               })} />
             </div>
-            <fieldset className="technology-subsection">
-              <legend>Как получен результат? <span className="technology-required" aria-hidden="true">*</span></legend>
-              <div className="technology-actions">
-                {[
-                  ["reported", "Внести готовый процент"],
-                  ["weighings", "Рассчитать по взвешиваниям"],
-                ].map(([mode, label]) => (
-                  <Choice key={mode} type="radio" name="analysis.result_mode" value={mode} required
-                    aria-invalid={Boolean(errors["analysis.result_mode"])}
-                    aria-describedby={errors["analysis.result_mode"] ? modeErrorId : undefined}
-                    checked={resultMode === mode} onChange={() => {
-                      setResultMode(mode);
-                      clearField("analysis.parallels");
-                      clearField("analysis.reported_dry_matter_pct");
-                    }}>{label}</Choice>
-                ))}
-              </div>
-              {errors["analysis.result_mode"] && <small id={modeErrorId} className="technology-error">{errors["analysis.result_mode"]}</small>}
-            </fieldset>
-            {resultMode === "reported" && (
-              <div className="technology-grid">
-                <Field {...props("analysis.reported_dry_matter_pct", showOilResults
-                  ? "Массовая доля сухих веществ с учётом масла, %" : "Массовая доля сухих веществ, %",
-                { required: true, inputMode: "decimal", defaultValue: initial.analysis?.reported_dry_matter_pct ?? "" })} />
-              </div>
-            )}
-            {resultMode === "weighings" && (
-              <Weighings rows={parallels} errors={errors} showOilResults={showOilResults}
-                onEdit={(id, field, value) => setParallels((rows) => rows.map((row) => row.id === id ? { ...row, [field]: value } : row))}
-                onAdd={() => {
-                  const id = nextParallel.current++;
-                  setParallels((rows) => [...rows, { id }]);
-                  clearField("analysis.parallels");
-                }}
-                onRemove={(id) => {
-                  setParallels((rows) => rows.filter((row) => row.id !== id));
-                  clearField("analysis.parallels");
-                }} />
-            )}
-            {showOilResults && (
-              <div className="technology-grid">
-                <Field {...props(`analysis.${oilFreePercent}`, "Итоговая массовая доля без учёта масла по протоколу, %", {
-                  hint: "Необязательно", inputMode: "decimal", defaultValue: initial.analysis?.[oilFreePercent] ?? "",
-                })} />
-              </div>
-            )}
-          </>
-        )}
+          </details>}
+          {resultMode && !activeStage && <small>Для предварительного расчёта выберите этап отбора пробы.</small>}
+          {activeStage && resultMode === "weighings" && !ready &&
+            <small>Для предварительного расчёта заполните все три массы в каждой начатой параллели.</small>}
+          <Preview payload={preview} missingMethod={missingMethod} />
+        </>}
       </section>
 
-      <div className="technology-actions">
+      <div className="technology-actions entry-footer">
+        {!record && <button type="button" disabled={saving} onClick={onReset}>Очистить форму</button>}
         <button type="submit" className="technology-primary" disabled={saving}>
           {saving ? "Сохранение…" : record ? "Сохранить изменения" : "Сохранить результаты"}
         </button>

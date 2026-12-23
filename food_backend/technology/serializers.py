@@ -234,38 +234,42 @@ class ParallelSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+def check_repeatability(analysis):
+    limit = Decimal("0.2")
+    uncertainty = Decimal("0.3")
+    if analysis.parallel_count < 2:
+        return {"status": "unavailable"}
+    spread = analysis.max_dry_matter_pct - analysis.min_dry_matter_pct
+    passed = spread <= limit
+    result = {
+        "status": "passed" if passed else "exceeded",
+        "limit_pp": str(limit),
+        "uncertainty_pp": str(uncertainty),
+    }
+    if hasattr(analysis, "ordered_parallels"):
+        pairs = []
+        for first, second in combinations(analysis.ordered_parallels, 2):
+            difference = abs(first.dry_matter_pct - second.dry_matter_pct)
+            pairs.append({
+                "first": first.parallel_number,
+                "second": second.parallel_number,
+                "first_pct": str(first.dry_matter_pct),
+                "second_pct": str(second.dry_matter_pct),
+                "difference_pp": str(difference),
+                "passed": difference <= limit,
+            })
+        result["pairs"] = pairs
+        if passed and analysis.parallel_count == 2:
+            mean = analysis.final_dry_matter_pct
+            result["accepted_mean_pct"] = str(mean.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+    return result
+
+
 class AnalysisSerializer(serializers.ModelSerializer):
     repeatability = serializers.SerializerMethodField()
 
     def get_repeatability(self, analysis):
-        limit = Decimal("0.2")
-        uncertainty = Decimal("0.3")
-        if analysis.parallel_count < 2:
-            return {"status": "unavailable"}
-        spread = analysis.max_dry_matter_pct - analysis.min_dry_matter_pct
-        passed = spread <= limit
-        result = {
-            "status": "passed" if passed else "exceeded",
-            "limit_pp": str(limit),
-            "uncertainty_pp": str(uncertainty),
-        }
-        if hasattr(analysis, "ordered_parallels"):
-            pairs = []
-            for first, second in combinations(analysis.ordered_parallels, 2):
-                difference = abs(first.dry_matter_pct - second.dry_matter_pct)
-                pairs.append({
-                    "first": first.parallel_number,
-                    "second": second.parallel_number,
-                    "first_pct": str(first.dry_matter_pct),
-                    "second_pct": str(second.dry_matter_pct),
-                    "difference_pp": str(difference),
-                    "passed": difference <= limit,
-                })
-            result["pairs"] = pairs
-            if passed and analysis.parallel_count == 2:
-                mean = analysis.final_dry_matter_pct
-                result["accepted_mean_pct"] = str(mean.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
-        return result
+        return check_repeatability(analysis)
 
     parallel_count = serializers.IntegerField()
     avg_dry_residue_g = serializers.DecimalField(max_digits=14, decimal_places=6, allow_null=True)

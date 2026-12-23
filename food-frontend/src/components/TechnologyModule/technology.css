@@ -425,3 +425,96 @@
   .economics-metrics :is(th, td) { padding: 8px 3px; }
   .lab-section .economics-metrics :is(th, td):nth-child(2) { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* Ввод и редактирование технологической записи */
+.technology-entry { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.technology-entry .technology-panel { gap: 16px; }
+.entry-title, .entry-selection { display: flex; align-items: center; gap: 10px; }
+.entry-title span {
+  display: grid;
+  place-items: center;
+  background: #e8f5e9;
+  color: #236627;
+  font-size: 1rem;
+  border-radius: 50%;
+  flex: 0 0 32px;
+  height: 32px;
+}
+.entry-options { min-width: 0; margin: 0; padding: 0; border: 0; }
+.entry-options legend { font-weight: 600; padding: 0 0 8px; }
+.entry-switch .technology-choice {
+  border: 1px solid #d5d9d5;
+  border-radius: 10px;
+  padding: 3px 12px;
+  position: relative;
+}
+.entry-switch input { position: absolute; opacity: 0; }
+.entry-switch .technology-choice:has(:checked) {
+  color: #1b6820;
+  background: #edf7ee;
+  border-color: #2e7d32;
+  font-weight: 600;
+}
+.entry-switch .technology-choice:has(:focus-visible) { outline: 2px solid #2e7d32; outline-offset: 2px; }
+.entry-selection {
+  border-radius: 10px;
+  padding: 12px;
+  background: #f5f8f5;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.entry-selection .technology-stack { gap: 4px; }
+.entry-mass { grid-template-rows: 1fr auto; }
+.entry-mass .technology-field { grid-template-rows: 1fr auto; }
+.entry-mass .technology-field input { font-size: 1.25rem; font-weight: 600; width: 100%; box-sizing: border-box; }
+.entry-mass:has(:disabled) { background: #f6f7f9; color: #606860; }
+.entry-mass input:disabled { background: transparent; border-style: dashed; }
+.entry-weighings {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.entry-weighings :is(td, th) { padding: 8px 6px; overflow-wrap: anywhere; text-align: left; }
+.entry-weighings thead { background: #f4f6f5; font-size: .9rem; }
+.entry-weighings thead span { cursor: help; }
+.entry-weighings thead th:first-child { width: 34px; }
+.entry-weighings thead th[aria-label] { width: 46px; }
+.entry-weighings tbody tr { border-bottom: 1px solid #e6e9e6; }
+.entry-weighings input { width: 100%; box-sizing: border-box; }
+.entry-weighings tfoot { background: #f3f8f3; font-weight: 600; }
+.entry-preview, .entry-oil { padding-top: 14px; border-top: 1px solid #e6e9e6; min-width: 0; }
+.entry-oil summary { font-weight: 600; }
+.entry-oil[open] summary { margin-bottom: 12px; }
+.entry-footer { padding-block: 4px; }
+@media (min-width: 801px) {
+  .entry-weighings :is(tbody, tfoot) :is(td, th) > span { display: none; }
+  .entry-weighings .technology-field label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 800px) {
+  .entry-weighings, .entry-weighings :is(tbody, tfoot) { display: grid; gap: 10px; min-width: 0; }
+  .entry-weighings thead { display: none; }
+  .entry-weighings tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 10px;
+    border: 1px solid #dfe6df;
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .entry-weighings :is(td, th) { padding: 0; }
+  .entry-weighings td:has(.technology-field), .entry-weighings th { grid-column: 1 / -1; }
+  .entry-weighings td > span { display: block; font-size: .875rem; color: #57605a; }
+  .entry-weighings td:has(button) { grid-row: 1; grid-column: 2; justify-self: end; }
+  .entry-weighings th:has(+ td) { grid-row: 1; grid-column: 1; align-self: center; }
+  .entry-weighings td:empty { display: none; }
+  .entry-switch .technology-choice { flex: 1 1 auto; justify-content: center; }
+}

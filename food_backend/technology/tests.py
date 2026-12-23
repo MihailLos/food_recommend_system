@@ -1,4 +1,5 @@
 from decimal import Decimal
+from unittest.mock import patch
 from types import SimpleNamespace
 
 from django.test import SimpleTestCase
@@ -162,3 +163,61 @@ class ReferenceLossTests(SimpleTestCase):
         self.assertEqual(row["scope"], "group")
         self.assertIsNone(row["dry_loss"])
         self.assertTrue(row["dry_loss_reason"])
+
+
+class PreviewTests(SimpleTestCase):
+    def post(self, analysis):
+        from rest_framework.test import APIRequestFactory, force_authenticate
+        from .views import PreviewView
+
+        request = APIRequestFactory().post("/", {"analysis": analysis}, format="json")
+        force_authenticate(request, user=SimpleNamespace(is_staff=True))
+        response = PreviewView.as_view()(request)
+        response.render()
+        return response
+
+    def test_limit_and_nonadjacent_failure_without_saving(self):
+        rows = [{"m0_g": 10, "m1_g": 20, "m2_g": m} for m in ("11", "11.02", "11.03")]
+        data = {"result_mode": "weighings", "stage": "raw", "parallels": rows[:2]}
+        result = self.post(data).data
+        self.assertEqual(result["analysis"]["repeatability"]["status"], "passed")
+        self.assertEqual(result["analysis"]["final_dry_matter_pct"], Decimal("10.1"))
+        self.assertIsNone(result["comparison"]["reference_pct"])
+        check = self.post({**data, "parallels": rows}).data["analysis"]["repeatability"]
+        self.assertEqual(check["status"], "exceeded")
+        self.assertEqual([(p["first"], p["second"]) for p in check["pairs"] if not p["passed"]], [(1, 3)])
+
+    def test_invalid_masses(self):
+        response = self.post({"result_mode": "weighings", "stage": "raw",
+                              "parallels": [{"m0_g": 1, "m1_g": 2, "m2_g": 3}]})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("m2_g", response.data["analysis"]["parallels"][0])
+
+    @patch("technology.preview.reference_composition", return_value={"water": {Decimal(80)}})
+    @patch("technology.reference_comparison.pick_processing_rule", return_value=(rule(weight=20), None))
+    def test_reference_depends_on_sampling_stage(self, pick, composition):
+        from .preview import build_preview
+
+        product = SimpleNamespace(name="Картофель", subtype=None, is_complex=False)
+        prep = SimpleNamespace(pk=1, name="Очистка")
+        heat = SimpleNamespace(pk=2, name="Варка")
+        self.assertEqual(build_preview(product)["raw"]["reference_pct"], 20)
+        for stage, expected in (("raw", 20), ("preprocessed", 25), ("processed", Decimal("31.25"))):
+            analysis = {"stage": stage, "result_mode": "reported", "reported_dry_matter_pct": Decimal(24)}
+            comparison = build_preview(product, analysis, prep, heat)["comparison"]
+            self.assertEqual(comparison["reference_pct"], expected)
+            self.assertEqual(comparison["results"][0]["difference_pp"], 24 - expected)
+
+    def test_oil_free_override_including_zero(self):
+        from .preview import preview_analysis, AnalysisInput
+
+        data = {"stage": "processed", "result_mode": "weighings", "parallels": [
+            {"m0_g": 1, "m1_g": 2, "m2_g": 1.2, "reported_dry_matter_without_oil_pct": 12},
+            {"m0_g": 1, "m1_g": 2, "m2_g": 1.2, "m0_without_oil_g": 1,
+             "m1_without_oil_g": 2, "m2_without_oil_g": 1.1},
+        ]}
+        validated = AnalysisInput(data=data)
+        validated.is_valid(raise_exception=True)
+        self.assertEqual(preview_analysis(validated.validated_data)["final_dry_matter_without_oil_pct"], 11)
+        data = {**validated.validated_data, "reported_dry_matter_without_oil_pct": Decimal(0)}
+        self.assertEqual(preview_analysis(data)["final_dry_matter_without_oil_pct"], 0)
