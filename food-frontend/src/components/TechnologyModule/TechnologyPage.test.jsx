@@ -1,7 +1,7 @@
 import React from "react";
 import { fireEvent, render, screen, waitForElementToBeRemoved, within } from "@testing-library/react";
 import {
-  previewTechnologyRecord, createProcessingType, createTechnologyRecord, getTechnologyMatches, getTechnologyOptions, getTechnologyRecord,
+  getReferenceProcessing, previewTechnologyRecord, createProcessingType, createTechnologyRecord, getTechnologyMatches, getTechnologyOptions, getTechnologyRecord,
   getTechnologyRecordFilters, listTechnologyRecords, updateTechnologyRecord, getRecordEconomics, saveRecordPrice,
 } from "../../api/technology";
 import { fetchCatalogExport } from "../../api/products";
@@ -10,6 +10,7 @@ import TechnologyPage from "./TechnologyPage";
 jest.mock("../../api/products", () => ({ fetchCatalogExport: jest.fn() }));
 
 jest.mock("../../api/technology", () => ({
+  getReferenceProcessing: jest.fn(),
   previewTechnologyRecord: jest.fn(),
   getRecordEconomics: jest.fn(),
   saveRecordPrice: jest.fn(),
@@ -41,6 +42,7 @@ const record = {
 
 beforeEach(() => {
   jest.resetAllMocks();
+  getReferenceProcessing.mockResolvedValue({ options: {}, methods: {} });
   getTechnologyOptions.mockResolvedValue({ groups: [], subgroups: [], processing_types: [{ id: 7, name: "Варка" }] });
   getTechnologyMatches.mockResolvedValue([batch]);
   listTechnologyRecords.mockResolvedValue({ results: [record] });
@@ -348,19 +350,19 @@ test("scales only the selected basic product and retains its mass across tabs", 
   render(<TechnologyPage />);
   expect(fetchCatalogExport).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Справочные данные"));
-  const table = await screen.findByRole("table", { name: "Состав продуктов до обработки" });
+  const table = await screen.findByRole("table", { name: "Состав продуктов до и после обработки" });
   expect(table.rows).toHaveLength(3);
   const values = row => Array.from(table.rows[row].cells, cell => cell.textContent.trim());
-  expect(values(1).slice(2, 7)).toEqual(["79", "21,00 ⓘ", "21,00 ⓘ", "2", "0"]);
+  expect(values(1).slice(3, 8)).toEqual(["79", "21,00 ⓘ", "21,00 ⓘ", "2", "0"]);
   const mass = screen.getByLabelText("Масса продукта, г — Картофель");
   expect(mass).toHaveValue("100");
   fireEvent.change(mass, { target: { value: "250,0" } });
-  expect(values(1).slice(2)).toEqual(["197,5", "52,50 ⓘ", "21,00 ⓘ", "5", "0", "—", "—", "200"]);
-  expect(values(2).slice(2, 5)).toEqual(["88", "12,00 ⓘ", "12,00 ⓘ"]);
+  expect(values(1).slice(3)).toEqual(["197,5", "52,50 ⓘ", "21,00 ⓘ", "5", "0", "—", "—", "200"]);
+  expect(values(2).slice(3, 6)).toEqual(["88", "12,00 ⓘ", "12,00 ⓘ"]);
   for (const group of ["Минеральные вещества", "Витамины", "Прочие вещества"]) {
     fireEvent.click(screen.getByRole("button", { name: group }));
   }
-  expect(table.rows[0].cells).toHaveLength(23);
+  expect(table.rows[0].cells).toHaveLength(24);
   expect(values(1)).toEqual(expect.arrayContaining(["7,5", "35", "0,25"]));
   fireEvent.click(screen.getByText("Ввод данных"));
   fireEvent.click(screen.getByText("Справочные данные"));
@@ -375,11 +377,11 @@ test("handles missing water, zero values and invalid masses separately", async (
   render(<TechnologyPage />);
   fireEvent.click(screen.getByText("Справочные данные"));
   const table = await screen.findByRole("table");
-  expect(Array.from(table.rows[1].cells).slice(2, 6).map(cell => cell.textContent)).toEqual(["—", "—", "—", "1"]);
-  expect(table.rows[2].cells[3]).toHaveTextContent("0,00");
+  expect(Array.from(table.rows[1].cells).slice(3, 7).map(cell => cell.textContent)).toEqual(["—", "—", "—", "1"]);
+  expect(table.rows[2].cells[4]).toHaveTextContent("0,00");
   fill("Масса продукта, г — А", "-10");
   expect(screen.getByText("Введите массу больше нуля")).toBeVisible();
-  expect(table.rows[1].cells[5]).toHaveTextContent("—");
+  expect(table.rows[1].cells[6]).toHaveTextContent("—");
 });
 
 test("compares each processing mass with the preceding stage of the same sequence", async () => {
@@ -500,4 +502,50 @@ test("uses the linked batch and just the processing steps before sampling", asyn
   fireEvent.click(screen.getByLabelText("После тепловой обработки"));
   expect(screen.queryByText("11,00 %")).not.toBeInTheDocument();
   expect(createTechnologyRecord).not.toHaveBeenCalled();
+});
+
+test("chooses one processing method and shows amounts for the full cooked portion", async () => {
+  fetchCatalogExport.mockResolvedValue({ items: [
+    { id: 1, name: "Картофель", is_complex: 0, macros: { water_g: 80, protein_g: 5, fats_g: 0, carbs_g: 14 } },
+    { id: 2, name: "Морковь", is_complex: 0, macros: { water_g: 88 } },
+  ] });
+  getReferenceProcessing.mockResolvedValue({
+    options: { 1: [{ rule: 4, dry_pct: 19.5 / 90 * 100 }, { rule: 7, dry_pct: 20 / 1.25 }] },
+    methods: {
+      4: { id: 2, name: "Варка", scope: "product", rates: { weight: 10, protein_g: 10, fats_g: 0 }, invalid: [] },
+      7: { id: 3, name: "Мойка", scope: "type", rates: { weight: -25 }, invalid: [] },
+    },
+  });
+  render(<TechnologyPage />);
+  fireEvent.click(screen.getByText("Справочные данные"));
+  const table = await screen.findByRole("table");
+  const open = () => fireEvent.click(screen.getByLabelText("Вид обработки — Картофель"));
+  expect(screen.getByLabelText("Вид обработки — Морковь")).toBeDisabled();
+  open();
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "вар" } });
+  expect(screen.queryByText("Мойка")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Варка" }));
+  expect(table.rows).toHaveLength(5);
+  fill("Масса продукта, г — Картофель", "250");
+  const cooked = table.rows[2].cells;
+  expect(cooked[2]).toHaveTextContent("225");
+  expect(cooked[3]).toHaveTextContent("200*");
+  expect(cooked[4]).toHaveTextContent("48,75");
+  expect(cooked[5]).toHaveTextContent("21,67");
+  expect(cooked[6]).toHaveTextContent("11,25");
+  expect(cooked[7].textContent).toBe("0");
+  expect(cooked[8]).toHaveTextContent("35*");
+  expect(table.rows[3].cells[2]).toHaveTextContent("↓ −25−10 %");
+  expect(table.rows[3].cells[5]).toHaveTextContent("п. п.");
+  expect(table.rows[3].cells[7]).toHaveTextContent("0—");
+  expect(table.rows[4]).toHaveTextContent("Морковь");
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Мойка" }));
+  expect(table.rows[2].cells[2]).toHaveTextContent("312,5");
+  fireEvent.click(screen.getByText("Ввод данных"));
+  fireEvent.click(screen.getByText("Справочные данные"));
+  expect((await screen.findByRole("table")).rows[2].cells[2]).toHaveTextContent("312,5");
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Без обработки" }));
+  expect(screen.getByRole("table").rows).toHaveLength(3);
 });

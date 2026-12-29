@@ -12,8 +12,8 @@ function mergeProcessingTypes(current, incoming) {
     .sort((a, b) => a.name.localeCompare(b.name, "ru") || a.id - b.id);
 }
 
-export default function TechnologyPage({ referenceMasses }) {
-  const [masses] = useState(() => referenceMasses ?? new Map());
+export default function TechnologyPage({ referenceDrafts }) {
+  const [drafts] = useState(() => referenceDrafts ?? new Map());
   const [tab, setTab] = useState("entry");
   const [options, setOptions] = useState(emptyOptions);
   const [optionsState, setOptionsState] = useState("loading");
@@ -55,7 +55,7 @@ export default function TechnologyPage({ referenceMasses }) {
         <button ref={journalTab} type="button" aria-pressed={tab === "journal"} onClick={() => setTab("journal")}>Внесённые данные</button>
         <button type="button" aria-pressed={tab === "reference"} onClick={() => setTab("reference")}>Справочные данные</button>
       </div>
-      {tab === "reference" && <ReferenceProducts masses={masses} />}
+      {tab === "reference" && <ReferenceProducts drafts={drafts} />}
       {tab === "entry" && optionsState === "loading" && <p role="status">Загрузка справочников…</p>}
       {tab === "entry" && optionsState === "error" && (
         <div className="technology-panel technology-actions" role="alert">

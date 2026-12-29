@@ -45,3 +45,7 @@ export function saveRecordPrice(id, values) {
 export function previewTechnologyRecord(data, signal) {
   return client.post(`${base}/preview/`, data, { signal }).then(({ data }) => data);
 }
+
+export function getReferenceProcessing(signal) {
+  return client.get(`${base}/reference-processing/`, { signal }).then(({ data }) => data);
+}

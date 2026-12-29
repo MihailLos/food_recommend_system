@@ -221,3 +221,32 @@ class PreviewTests(SimpleTestCase):
         self.assertEqual(preview_analysis(validated.validated_data)["final_dry_matter_without_oil_pct"], 11)
         data = {**validated.validated_data, "reported_dry_matter_without_oil_pct": Decimal(0)}
         self.assertEqual(preview_analysis(data)["final_dry_matter_without_oil_pct"], 0)
+
+
+class ReferenceProcessingTests(SimpleTestCase):
+    def test_batch_rules_follow_catalog_priority_and_use_all_dry_components(self):
+        from catalog.models import CulinaryProcessingRule, CulinaryProcessingType
+        from .reference_losses import processing_catalog
+
+        def make(pk, method=1, **fields):
+            return CulinaryProcessingRule(pk=pk, processing=CulinaryProcessingType(pk=method, name=str(method)),
+                                          **fields)
+
+        rules = [
+            make(1, product_type_id_id=10, weight=40),
+            make(2, product_subtype_id_id=20, weight=20),
+            make(3, product_id=1, weight=10, proteins=10, fats=0, c=50, water=20, energy_value=50),
+            make(4, product_id=1, weight=5),
+            make(5, method=2, product_id=1, proteins=5, fe=5),
+        ]
+        products = [SimpleNamespace(pk=pk, subtype_id=subtype, subtype=SimpleNamespace(product_type_id=10),
+                                    name=str(pk), is_complex=False) for pk, subtype in [(1, 20), (2, 20), (3, 21), (4, None)]]
+        composition = {"water": {Decimal(80)}, "proteins": {Decimal(5)}, "c": {Decimal("0.02")}}
+        data = processing_catalog(products, rules, {p.pk: composition for p in products})
+        self.assertEqual([data["options"][i][0]["rule"] for i in [1, 2, 3]], [3, 2, 1])
+        self.assertNotIn(4, data["options"])
+        self.assertIsNone(data["options"][1][1]["dry_pct"])
+        self.assertEqual(data["options"][1][0]["dry_pct"], Decimal("19.49") / 90 * 100)
+        self.assertEqual(data["methods"][3]["rates"], {
+            "weight": 10, "water_g": 20, "protein_g": 10, "fats_g": 0, "c_mg": 50, "energy_kcal": 50,
+        })

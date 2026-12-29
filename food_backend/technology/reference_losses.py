@@ -1,7 +1,8 @@
 from math import isfinite
 
-from catalog.models import CulinaryProcessingRule
-from catalog.utils.maps import RULE_FIELD_MAP
+from catalog.models import CulinaryProcessingRule, FoodProducts
+from catalog.utils.maps import FRONT_KEY_MAP, RULE_FIELD_MAP
+from catalog.services.processing_calc import LOSS_FIELD_BY_NUTRIENT
 
 from .reference_comparison import DRY_LOSS_FIELDS, calculate_reference, reference_compositions
 
@@ -40,3 +41,53 @@ def reference_losses():
     ).order_by("pk"))
     compositions = reference_compositions({r.product_id for r in rules if r.product_id is not None})
     return [reference_row(rule, compositions) for rule in rules]
+
+
+def processing_index(rules):
+    """Match pick_processing_rule priority and its lowest-PK tie-break."""
+    index = {"product": {}, "subtype": {}, "type": {}}
+    for rule in rules:
+        for scope, target in (("product", rule.product_id), ("subtype", rule.product_subtype_id_id),
+                              ("type", rule.product_type_id_id)):
+            if target is not None:
+                index[scope].setdefault(target, {}).setdefault(rule.processing_id, rule)
+                break
+    return index
+
+
+def processing_catalog(products, rules, compositions):
+    index = processing_index(rules)
+    options, methods = {}, {}
+    for product in products:
+        available = {}
+        if product.subtype_id:
+            available.update(index["type"].get(product.subtype.product_type_id, {}))
+            available.update(index["subtype"].get(product.subtype_id, {}))
+        available.update(index["product"].get(product.pk, {}))
+        if not available:
+            continue
+        options[product.pk] = rows = []
+        for method, rule in available.items():
+            if rule.pk not in methods:
+                rates = {"weight": rule.weight}
+                rates.update({FRONT_KEY_MAP[field]: getattr(rule, key)
+                              for field, key in LOSS_FIELD_BY_NUTRIENT.items()})
+                methods[rule.pk] = {
+                    "id": method, "name": rule.processing.name,
+                    "scope": "product" if rule.product_id is not None else (
+                        "subtype" if rule.product_subtype_id_id is not None else "type"
+                    ),
+                    "rates": {key: value for key, value in rates.items() if value is not None and isfinite(value)},
+                    "invalid": [key for key, value in rates.items() if value is not None and (
+                        not isfinite(value) or value > 100
+                    )],
+                }
+            result = calculate_reference(product, compositions[product.pk], [rule.processing], available)
+            rows.append({"rule": rule.pk, "dry_pct": result["reference_pct"], "reason": result["reason"]})
+    return {"methods": methods, "options": options}
+
+
+def reference_processing():
+    products = list(FoodProducts.objects.filter(is_complex=0).select_related("subtype"))
+    rules = CulinaryProcessingRule.objects.select_related("processing").order_by("pk")
+    return processing_catalog(products, rules, reference_compositions([p.pk for p in products]))

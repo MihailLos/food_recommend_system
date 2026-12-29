@@ -20,7 +20,7 @@ from .economics import build_economics
 from .preview import PreviewInput, build_preview
 from .records import edit_parts, record_details, record_queryset, update_record
 from .reference_comparison import build_reference_comparisons
-from .reference_losses import reference_losses
+from .reference_losses import reference_losses, reference_processing
 from .serializers import (
     BatchSerializer, DictionaryItem, JournalFilterOptions, ProcessingTypeInput, RecordDetailsSerializer,
     RecordEditInput, RecordInput, RecordSerializer, RecordWithComparisonsSerializer,
@@ -289,6 +289,13 @@ class RecordEconomicsView(APIView):
         batch.purchase_price_per_kg = values["price"]
         batch.save(update_fields=["purchase_price_per_kg"])
         return Response(result)
+
+
+class ReferenceProcessingView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        return Response(reference_processing())
 
 
 class ReferenceLossesView(APIView):

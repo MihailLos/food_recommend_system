@@ -30,7 +30,7 @@ const tabBtn = (active) => ({
 });
 
 export default function App() {
-  const [referenceMasses] = useState(() => new Map());
+  const [referenceDrafts] = useState(() => new Map());
   const [tab, setTab] = useState("auth");
   const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState(null);
@@ -70,7 +70,7 @@ export default function App() {
       // ignore network race on logout; state is still cleared locally
     } finally {
       setUser(null);
-      referenceMasses.clear();
+      referenceDrafts.clear();
       setTab("auth");
       setGuestCatalogScope(ensureGuestCatalogScope());
     }
@@ -125,7 +125,7 @@ export default function App() {
       {/* Контент */}
       {tab === "catalog" && <ProductsPage catalogScope={catalogScope} isAuthenticated={Boolean(user)} user={user} />}
       {tab === "consumer" && user && <ConsumerPage user={user} catalogScope={catalogScope} />}
-      {tab === "technology" && user?.is_staff && <TechnologyPage referenceMasses={referenceMasses} />}
+      {tab === "technology" && user?.is_staff && <TechnologyPage referenceDrafts={referenceDrafts} />}
       {tab === "auth" && !user && <AuthPage onLogin={handleLogin} />}
     </div>
   );

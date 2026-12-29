@@ -253,7 +253,8 @@
 }
 .reference-table tr > :nth-child(2) {
   left: var(--product-width);
-  min-width: 88px;
+  min-width: 150px;
+  max-width: 180px;
   box-shadow: 1px 0 #dce5dc;
 }
 .reference-table thead tr > :nth-child(-n+2) { z-index: 3; }
@@ -277,16 +278,34 @@
   box-sizing: border-box;
 }
 .reference-table .technology-error { max-width: 88px; }
-.reference-formula { padding: 14px; max-width: 320px; }
+.reference-formula { padding: 14px; width: min(360px, 78vw); overflow-wrap: anywhere; }
+.reference-formula table { width: 100%; font-size: .9rem; margin-top: 10px; text-align: right; }
+.reference-formula tr > :first-child { text-align: left; }
+.reference-menu { display: grid; gap: 4px; padding-top: 10px; }
+.reference-menu :is(button,input) { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid #dfe6df; }
+.reference-menu input { position: sticky; top: 0; min-width: 0; }
+.reference-menu button { text-align: left; cursor: pointer; background: white; }
+.reference-menu button:hover { background: #edf7ee; }
+.reference-table .reference-method { text-align: left; width: 100%; }
+.reference-table .reference-ready > * { background: #edf7ee; color: #205a29; font-weight: 600; }
+.reference-table .reference-ready button {
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+  padding: 4px 0;
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px dotted currentColor;
+}
+.reference-ready sup { color: #8a5700; }
+.reference-table .reference-change > * { background: #f5f6f7; font-size: .86rem; }
+.reference-change small { margin-top: 3px; font-size: .82rem; }
 .reference-formula p { margin: 8px 0 0; line-height: 1.5; }
 @media (max-width: 700px) {
   .reference-scroll { --product-width: 118px; }
   .reference-table :is(th, td) { padding: 8px 5px; }
   .reference-table input { width: 68px; font-size: 16px; }
-  .reference-table tr > :nth-child(2) { min-width: 68px; }
-}
-@media (max-width: 390px) {
-  .reference-table tr > :nth-child(2) { left: auto; }
+  .reference-table tr > :nth-child(2) { min-width: 128px; left: auto; }
 }
 
 .technology-processing { gap: 18px; }
