@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { getTechnologyOptions } from "../../api/technology";
 import TechnologyEntry from "./TechnologyEntry";
 import TechnologyJournal from "./TechnologyJournal";
-import ReferenceLosses from "./ReferenceLosses";
+import ReferenceProducts from "./ReferenceProducts";
 import "./technology.css";
 
 const emptyOptions = { groups: [], subgroups: [], processing_types: [] };
@@ -12,7 +12,8 @@ function mergeProcessingTypes(current, incoming) {
     .sort((a, b) => a.name.localeCompare(b.name, "ru") || a.id - b.id);
 }
 
-export default function TechnologyPage() {
+export default function TechnologyPage({ referenceMasses }) {
+  const [masses] = useState(() => referenceMasses ?? new Map());
   const [tab, setTab] = useState("entry");
   const [options, setOptions] = useState(emptyOptions);
   const [optionsState, setOptionsState] = useState("loading");
@@ -54,7 +55,7 @@ export default function TechnologyPage() {
         <button ref={journalTab} type="button" aria-pressed={tab === "journal"} onClick={() => setTab("journal")}>Внесённые данные</button>
         <button type="button" aria-pressed={tab === "reference"} onClick={() => setTab("reference")}>Справочные данные</button>
       </div>
-      {tab === "reference" && <ReferenceLosses />}
+      {tab === "reference" && <ReferenceProducts masses={masses} />}
       {tab === "entry" && optionsState === "loading" && <p role="status">Загрузка справочников…</p>}
       {tab === "entry" && optionsState === "error" && (
         <div className="technology-panel technology-actions" role="alert">

@@ -30,10 +30,10 @@ export async function getProductsWithNutrients(search = "") {
   return fetchAllPages(path);
 }
 
-export async function fetchCatalogExport(search = "") {
+export async function fetchCatalogExport(search = "", signal) {
   const q = search.trim() ? `&search=${encodeURIComponent(search.trim())}` : "";
   const url = `/api/products/export/?ordering=id${q}`;
-  const { data, headers } = await api.get(url);
+  const { data, headers } = await api.get(url, { signal });
   // Ожидаем { version, items }
   return { version: data.version || headers["x-catalog-version"], items: data.items };
 }

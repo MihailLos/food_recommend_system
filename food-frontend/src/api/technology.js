@@ -42,10 +42,6 @@ export function saveRecordPrice(id, values) {
   return client.put(`${base}/records/${id}/economics/`, values).then(({ data }) => data);
 }
 
-export function getReferenceLosses(signal) {
-  return client.get(`${base}/reference-losses/`, { signal }).then(({ data }) => data);
-}
-
 export function previewTechnologyRecord(data, signal) {
   return client.post(`${base}/preview/`, data, { signal }).then(({ data }) => data);
 }

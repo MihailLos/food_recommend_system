@@ -1,13 +1,15 @@
 import React from "react";
 import { fireEvent, render, screen, waitForElementToBeRemoved, within } from "@testing-library/react";
 import {
-  previewTechnologyRecord, getReferenceLosses, createProcessingType, createTechnologyRecord, getTechnologyMatches, getTechnologyOptions, getTechnologyRecord,
+  previewTechnologyRecord, createProcessingType, createTechnologyRecord, getTechnologyMatches, getTechnologyOptions, getTechnologyRecord,
   getTechnologyRecordFilters, listTechnologyRecords, updateTechnologyRecord, getRecordEconomics, saveRecordPrice,
 } from "../../api/technology";
+import { fetchCatalogExport } from "../../api/products";
 import TechnologyPage from "./TechnologyPage";
 
+jest.mock("../../api/products", () => ({ fetchCatalogExport: jest.fn() }));
+
 jest.mock("../../api/technology", () => ({
-  getReferenceLosses: jest.fn(),
   previewTechnologyRecord: jest.fn(),
   getRecordEconomics: jest.fn(),
   saveRecordPrice: jest.fn(),
@@ -336,27 +338,48 @@ test("marks the journal row and explains why parallels 1 and 3 exceed the limit"
   expect(screen.getByText(/Требуется повторное определение/)).toBeVisible();
 });
 
-test("shows processing losses as percentages and distinguishes missing data from zero", async () => {
-  getReferenceLosses.mockResolvedValue([
-    { id: 1, name: "Картофель", scope: "product", dry_loss: 16.6576, proteins: 3, fats: 0, c: 14, processing: "Варка" },
-    { id: 2, name: "Овощи", scope: "group", dry_loss: null, dry_loss_reason: "Нет состава", processing: "Мойка" },
-  ]);
+test("scales only the selected basic product and retains its mass across tabs", async () => {
+  fetchCatalogExport.mockResolvedValue({ items: [
+    { id: 1, name: "Картофель", is_complex: 0, macros: { water_g: 79, protein_g: 2, fats_g: 0, energy_kcal: 80 },
+      minerals: { na_mg: 3 }, vitamins: { c_mg: 14 }, other_nutrients: { organic_acids_g: 0.1 } },
+    { id: 2, name: "Морковь", is_complex: 0, macros: { water_g: 88 } },
+    { id: 3, name: "Пюре", is_complex: 1 },
+  ] });
   render(<TechnologyPage />);
-  expect(getReferenceLosses).not.toHaveBeenCalled();
+  expect(fetchCatalogExport).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Справочные данные"));
-  const table = await screen.findByRole("table", { name: /Потери при кулинарной обработке, %/ });
-  expect(within(table).getByText("16,66")).toBeInTheDocument();
-  expect(within(table).getByText("0")).toBeInTheDocument();
-  expect(within(table).getByLabelText("Нет состава")).toHaveTextContent("—");
-  fireEvent.click(screen.getByRole("button", { name: /Витамины/ }));
-  expect(within(table).getByText("14")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /СВ, %/ }));
-  expect(table.rows[1]).toHaveTextContent("Картофель");
-  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "овощ" } });
-  expect(table.rows).toHaveLength(2);
-  expect(table.rows[1]).toHaveTextContent("Овощи");
-  fireEvent.click(screen.getByText("Сбросить фильтры"));
+  const table = await screen.findByRole("table", { name: "Состав продуктов до обработки" });
   expect(table.rows).toHaveLength(3);
+  const values = row => Array.from(table.rows[row].cells, cell => cell.textContent.trim());
+  expect(values(1).slice(2, 7)).toEqual(["79", "21,00 ⓘ", "21,00 ⓘ", "2", "0"]);
+  const mass = screen.getByLabelText("Масса продукта, г — Картофель");
+  expect(mass).toHaveValue("100");
+  fireEvent.change(mass, { target: { value: "250,0" } });
+  expect(values(1).slice(2)).toEqual(["197,5", "52,50 ⓘ", "21,00 ⓘ", "5", "0", "—", "—", "200"]);
+  expect(values(2).slice(2, 5)).toEqual(["88", "12,00 ⓘ", "12,00 ⓘ"]);
+  for (const group of ["Минеральные вещества", "Витамины", "Прочие вещества"]) {
+    fireEvent.click(screen.getByRole("button", { name: group }));
+  }
+  expect(table.rows[0].cells).toHaveLength(23);
+  expect(values(1)).toEqual(expect.arrayContaining(["7,5", "35", "0,25"]));
+  fireEvent.click(screen.getByText("Ввод данных"));
+  fireEvent.click(screen.getByText("Справочные данные"));
+  expect(await screen.findByLabelText("Масса продукта, г — Картофель")).toHaveValue("250,0");
+});
+
+test("handles missing water, zero values and invalid masses separately", async () => {
+  fetchCatalogExport.mockResolvedValue({ items: [
+    { id: 1, name: "А", is_complex: 0, macros: { water_g: null, protein_g: 1 } },
+    { id: 2, name: "Б", is_complex: 0, macros: { water_g: 100 } },
+  ] });
+  render(<TechnologyPage />);
+  fireEvent.click(screen.getByText("Справочные данные"));
+  const table = await screen.findByRole("table");
+  expect(Array.from(table.rows[1].cells).slice(2, 6).map(cell => cell.textContent)).toEqual(["—", "—", "—", "1"]);
+  expect(table.rows[2].cells[3]).toHaveTextContent("0,00");
+  fill("Масса продукта, г — А", "-10");
+  expect(screen.getByText("Введите массу больше нуля")).toBeVisible();
+  expect(table.rows[1].cells[5]).toHaveTextContent("—");
 });
 
 test("compares each processing mass with the preceding stage of the same sequence", async () => {
