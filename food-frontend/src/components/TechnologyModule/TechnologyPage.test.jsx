@@ -42,7 +42,13 @@ const record = {
 
 beforeEach(() => {
   jest.resetAllMocks();
-  getReferenceProcessing.mockResolvedValue({ options: {}, methods: {} });
+  getReferenceProcessing.mockResolvedValue({
+    options: { 1: [{ rule: 1 }], 2: [{ rule: 1 }], 3: [{ rule: 2 }], 4: [{ rule: 2 }] },
+    methods: {
+      1: { id: 1, name: "Варка", scope: "type", rates: { weight: 10 }, invalid: [] },
+      2: { id: 1, name: "Варка", scope: "subtype", rates: { weight: 5 }, invalid: [] },
+    },
+  });
   getTechnologyOptions.mockResolvedValue({ groups: [], subgroups: [], processing_types: [{ id: 7, name: "Варка" }] });
   getTechnologyMatches.mockResolvedValue([batch]);
   listTechnologyRecords.mockResolvedValue({ results: [record] });
@@ -504,6 +510,14 @@ test("uses the linked batch and just the processing steps before sampling", asyn
   expect(createTechnologyRecord).not.toHaveBeenCalled();
 });
 
+test("shows an empty state when no product has processing data", async () => {
+  fetchCatalogExport.mockResolvedValue({ items: [{ id: 1, name: "Картофель", is_complex: 0 }] });
+  getReferenceProcessing.mockResolvedValue({ options: { 1: [] }, methods: {} });
+  render(<TechnologyPage />);
+  fireEvent.click(screen.getByText("Справочные данные"));
+  expect(await screen.findByText("Нет продуктов с данными о кулинарной обработке.")).toBeVisible();
+});
+
 test("chooses one processing method and shows amounts for the full cooked portion", async () => {
   fetchCatalogExport.mockResolvedValue({ items: [
     { id: 1, name: "Картофель", is_complex: 0, macros: { water_g: 80, protein_g: 5, fats_g: 0, carbs_g: 14 } },
@@ -520,12 +534,12 @@ test("chooses one processing method and shows amounts for the full cooked portio
   fireEvent.click(screen.getByText("Справочные данные"));
   const table = await screen.findByRole("table");
   const open = () => fireEvent.click(screen.getByLabelText("Вид обработки — Картофель"));
-  expect(screen.getByLabelText("Вид обработки — Морковь")).toBeDisabled();
+  expect(table).not.toHaveTextContent("Морковь");
   open();
   fireEvent.change(screen.getByRole("searchbox", { name: "Поиск обработки" }), { target: { value: "вар" } });
   expect(screen.queryByText("Мойка")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Варка" }));
-  expect(table.rows).toHaveLength(6);
+  expect(table.rows).toHaveLength(5);
   fill("Масса продукта, г — Картофель", "250");
   const cooked = table.rows[3].cells;
   expect(cooked[2]).toHaveTextContent("225");
@@ -538,7 +552,7 @@ test("chooses one processing method and shows amounts for the full cooked portio
   expect(table.rows[4].cells[2]).toHaveTextContent("↓ −25−10 %");
   expect(table.rows[4].cells[5]).toHaveTextContent("п. п.");
   expect(table.rows[4].cells[7]).toHaveTextContent("0—");
-  expect(table.rows[5]).toHaveTextContent("Морковь");
+  expect(screen.getByText("Показано продуктов — 1 из 1")).toBeVisible();
   open();
   fireEvent.click(screen.getByRole("button", { name: "Мойка" }));
   expect(table.rows[3].cells[2]).toHaveTextContent("312,5");
@@ -547,7 +561,7 @@ test("chooses one processing method and shows amounts for the full cooked portio
   expect((await screen.findByRole("table")).rows[3].cells[2]).toHaveTextContent("312,5");
   open();
   fireEvent.click(screen.getByRole("button", { name: "Без обработки" }));
-  expect(screen.getByRole("table").rows).toHaveLength(4);
+  expect(screen.getByRole("table").rows).toHaveLength(3);
 });
 
 test("filters products independently of group visibility and keeps the view while switching tabs", async () => {
@@ -558,16 +572,20 @@ test("filters products independently of group visibility and keeps the view whil
     { id: 2, name: "Морковь", type: vegetables, subtype: roots, is_complex: 0 },
     { id: 3, name: "Картофель", type: vegetables, subtype: { id: 11, name: "Клубнеплоды" }, is_complex: 0 },
     { id: 4, name: "Молоко", type: { id: 2, name: "Молочные" }, subtype: { id: 20, name: "Молоко" }, is_complex: 0 },
+    { id: 5, name: "Яблоко", type: { id: 3, name: "Фрукты" }, is_complex: 0 },
+    { id: 6, name: "Тыква", type: vegetables, subtype: { id: 12, name: "Бахчевые" }, is_complex: 0 },
   ] });
   render(<TechnologyPage />);
   fireEvent.click(screen.getByText("Справочные данные"));
   const table = await screen.findByRole("table");
+  expect(screen.queryByRole("option", { name: "Фрукты" })).toBeNull();
   const sub = () => screen.getByRole("combobox", { name: "Подгруппа" });
   expect(sub()).toBeDisabled();
   fireEvent.click(screen.getByText("Как читать таблицу"));
   expect(screen.getByText(/Зелёная строка/)).toBeVisible();
   fill("Масса продукта, г — Свёкла", "150");
   fill("Группа", "1");
+  expect(within(sub()).queryByText("Бахчевые")).toBeNull();
   expect(within(sub()).queryByText("Молоко")).toBeNull();
   fill("Подгруппа", "10");
   expect(table.tBodies).toHaveLength(2);

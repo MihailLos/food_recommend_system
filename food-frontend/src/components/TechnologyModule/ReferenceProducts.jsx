@@ -45,9 +45,8 @@ const ProductRow = React.memo(function ProductRow({ product, drafts, visible, ex
     <tr>
       <th scope="row">{name}</th>
       <td><button className="reference-method" type="button" aria-label={"Вид обработки — " + name}
-        disabled={!product.options.length} onClick={event => choose(event.currentTarget)}>
-        {product.options.length ? method?.name ?? "Без обработки" : "Нет обработок"}
-        {product.options.length > 0 && <span aria-hidden="true"> ▾</span>}
+        onClick={event => choose(event.currentTarget)}>
+        {method?.name ?? "Без обработки"}<span aria-hidden="true"> ▾</span>
       </button></td>
       <td>
         <input inputMode="decimal" aria-label={"Масса продукта, г — " + name} value={input}
@@ -112,10 +111,11 @@ export default function ReferenceProducts({ drafts }) {
     Promise.all([fetchCatalogExport("", controller.signal), getReferenceProcessing(controller.signal)])
       .then(([{ items }, { options, methods }]) => {
         if (controller.signal.aborted) return;
-        setProducts(items.filter(item => item.is_complex === 0 || item.is_complex === false)
+        setProducts(items
+          .filter(item => (item.is_complex === 0 || item.is_complex === false) && options[item.id]?.length)
           .map(item => ({
             ...normalizeProduct(item),
-            options: (options[item.id] ?? []).map(row => ({ ...methods[row.rule], ...row }))
+            options: options[item.id].map(row => ({ ...methods[row.rule], ...row }))
               .sort((a, b) => collator.compare(a.name, b.name)),
           })).sort((a, b) => collator.compare(a.name, b.name)));
       }).catch(() => {
@@ -129,7 +129,7 @@ export default function ReferenceProducts({ drafts }) {
     <button type="button" onClick={() => setFailed(false)}>Повторить</button>
   </div>;
   if (!products) return <p role="status">Загрузка справочных данных…</p>;
-  if (!products.length) return <p>В справочнике нет базовых продуктов.</p>;
+  if (!products.length) return <p>Нет продуктов с данными о кулинарной обработке.</p>;
   return <section className="technology-panel">
     <h2>Состав продуктов до и после обработки</h2>
     <div className="reference-filters">
