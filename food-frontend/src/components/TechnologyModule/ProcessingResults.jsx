@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { NutrientCells, nutrientKeys } from "./ReferenceTable";
 import { ALL_COLUMNS } from "../../config/column";
 import { formatNumber as fmt, formatCalculatedPercent as fixed } from "./technologyFormat";
 
@@ -63,11 +64,11 @@ function calculation(method, before, after, key) {
   </>;
 }
 
-export default function ProcessingResults({ product, method, mass, dryMass, dryPct, keys, explain }) {
+export default function ProcessingResults({ product, method, mass, dryMass, dryPct, visible, explain }) {
   const before = { weight: mass, dry: dryMass, pct: dryPct };
   const after = {};
-  const fields = ["weight", "water_g", "dry", "pct", ...keys];
-  for (const key of new Set([...fields, ...Object.keys(method.rates)])) {
+  const fields = ["weight", "water_g", "dry", "pct"];
+  for (const key of [...fields, ...nutrientKeys]) {
     if (key === "dry" || key === "pct") continue;
     if (key !== "weight") before[key] = product[key] == null ? null : product[key] * (mass / 100);
     after[key] = before[key] == null || method.invalid.includes(key)
@@ -79,31 +80,35 @@ export default function ProcessingResults({ product, method, mass, dryMass, dryP
     !["dry", "pct", "water_g", "energy_kcal", "weight"].includes(key) && method.rates[key] == null);
   const assumed = key => key === "dry" || key === "pct"
     ? incomplete || (key === "pct" && method.rates.weight == null) : method.rates[key] == null;
+  function readyCell(key) {
+    const value = after[key];
+    const dry = key === "dry" || key === "pct";
+    const missing = value != null && assumed(key);
+    return <td key={key}>{value == null && !dry && !method.invalid.includes(key) ? "—" :
+      <button type="button" aria-label={labels[key] + " после обработки — " + product.name}
+        title={missing ? "Не все коэффициенты заданы" : "Показать расчёт"}
+        onClick={event => explain({ anchor: event.currentTarget, name: product.name, label: labels[key],
+          content: calculation(method, before, after, key) })}>
+        {dry ? fixed(value) : fmt(value)}{missing && <sup>*</sup>}{value == null && " ⓘ"}
+      </button>}</td>;
+  }
+  function changeCell(key) {
+    const delta = change(before[key], after[key]);
+    return <td key={key}>{delta == null ? "—" : <>
+      {trend(delta.absolute)}{signed(delta.absolute)}{key === "pct" && " п. п."}
+      <small>{delta.relative == null ? "—" : signed(delta.relative) + " %"}</small>
+    </>}</td>;
+  }
   return <>
     <tr className="reference-ready">
       <th scope="row">После обработки</th><td>{method.name}</td>
-      {fields.map(key => {
-        const value = after[key];
-        const dry = key === "dry" || key === "pct";
-        const missing = value != null && assumed(key);
-        return <td key={key}>{value == null && !dry && !method.invalid.includes(key) ? "—" :
-          <button type="button" aria-label={labels[key] + " после обработки — " + product.name}
-            title={missing ? "Не все коэффициенты заданы" : "Показать расчёт"}
-            onClick={event => explain({ anchor: event.currentTarget, name: product.name, label: labels[key],
-              content: calculation(method, before, after, key) })}>
-            {dry ? fixed(value) : fmt(value)}{missing && <sup>*</sup>}{value == null && " ⓘ"}
-          </button>}</td>;
-      })}
+      {fields.map(readyCell)}
+      <NutrientCells visible={visible}>{readyCell}</NutrientCells>
     </tr>
     <tr className="reference-change">
       <th scope="row">Изменение</th><td>От исходного</td>
-      {fields.map(key => {
-        const delta = change(before[key], after[key]);
-        return <td key={key}>{delta == null ? "—" : <>
-          {trend(delta.absolute)}{signed(delta.absolute)}{key === "pct" && " п. п."}
-          <small>{delta.relative == null ? "—" : signed(delta.relative) + " %"}</small>
-        </>}</td>;
-      })}
+      {fields.map(changeCell)}
+      <NutrientCells visible={visible}>{changeCell}</NutrientCells>
     </tr>
   </>;
 }

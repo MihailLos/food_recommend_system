@@ -223,6 +223,22 @@
 .technology-repeatability-passed { background-color: #edf7ee; }
 .technology-repeatability-exceeded { background-color: #fff6d8; }
 
+.reference-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+}
+.reference-filters > label { font-size: .9rem; font-weight: 600; }
+.reference-filters :is(input, select, button) { width: 100%; height: 42px; box-sizing: border-box; font-weight: 400; }
+.reference-info { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.reference-guide { font-size: .9rem; }
+.reference-guide summary { color: #236627; font-weight: 600; }
+.reference-guide[open] { flex: 1 0 100%; }
+.reference-guide[open] summary { text-align: right; }
+.reference-guide div { margin-top: 8px; padding: 12px 14px; border-radius: 10px; background: #f5f8f5; line-height: 1.45; }
+.reference-guide p + p { padding-top: 6px; }
+.reference-empty { padding: 24px; text-align: center; color: #57605a; position: sticky; left: 0; }
 .reference-scroll {
   max-height: 65vh;
   border: 1px solid #dfe6df;
@@ -237,30 +253,58 @@
   min-width: 68px;
   white-space: nowrap;
 }
-.reference-table thead th { position: sticky; top: 0; z-index: 2; background: #f0f5f0; }
-.reference-table tr > :nth-child(-n+2) {
+.reference-table thead { position: sticky; top: 0; z-index: 3; }
+.reference-table thead th { background: #f0f5f0; color: #394f40; }
+.reference-table thead .reference-group {
+  padding: 0;
+  white-space: normal;
+  border-left: 1px solid #dfe6df;
+  background: #f5f7f6;
+}
+.reference-table .reference-group button {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px;
+  border: none;
+  border-radius: 0;
+  color: #546259;
+  font-weight: 600;
+  background: transparent;
+  outline-offset: -3px;
+}
+.reference-table .reference-group:has([aria-expanded="true"]) {
+  background: #e2f1e4;
+  border-bottom: 2px solid #388e3c;
+}
+.reference-table .reference-group button[aria-expanded="true"] { color: #1c642d; }
+.reference-table .reference-group button:hover { background: #dceede; }
+.reference-table .reference-group button[aria-expanded="false"] { min-height: 72px; font-size: .85rem; }
+.reference-table tbody tr > .reference-collapsed { background: #f9fbfa; border-left: 1px solid #edf2ee; }
+.reference-table tbody + tbody tr:first-child > * { border-top: 1px solid #cdd9cf; }
+.reference-table :is(thead tr:first-child, tbody tr) > :nth-child(-n+2) {
   position: sticky;
   z-index: 1;
   text-align: left;
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.reference-table tr > :first-child {
+.reference-table :is(thead tr:first-child, tbody tr) > :first-child {
   left: 0;
   box-sizing: border-box;
   min-width: var(--product-width);
   max-width: var(--product-width);
 }
-.reference-table tr > :nth-child(2) {
+.reference-table :is(thead tr:first-child, tbody tr) > :nth-child(2) {
   left: var(--product-width);
   min-width: 150px;
   max-width: 180px;
   box-shadow: 1px 0 #dce5dc;
 }
-.reference-table thead tr > :nth-child(-n+2) { z-index: 3; }
-.reference-table tbody tr:hover > * { background: #f6faf6; }
+.reference-table tbody:is(:hover, :focus-within) tr > * { background: #f3f8f3; }
+.reference-table tbody:is(:hover, :focus-within) .reference-ready > * { background: #ddf1df; }
+.reference-table tbody:is(:hover, :focus-within) .reference-change > * { background: #eaf0ec; }
 .reference-table tr > .reference-dry { background: #edf7ee; color: #205a29; }
-.reference-table tbody tr:hover > .reference-dry { background: #e2f1e4; }
+.reference-table tbody:is(:hover, :focus-within) tr > .reference-dry { background: #e2f1e4; }
 .reference-table .reference-dry button {
   background: transparent;
   padding: 6px 0;
@@ -302,10 +346,14 @@
 .reference-change small { margin-top: 3px; font-size: .82rem; }
 .reference-formula p { margin: 8px 0 0; line-height: 1.5; }
 @media (max-width: 700px) {
+  .reference-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .reference-filters > :is(:first-child, button) { grid-column: 1 / -1; }
+  .reference-filters :is(input, select) { font-size: 16px; }
+  .reference-table .reference-group button { min-height: 48px; padding: 12px 10px; }
   .reference-scroll { --product-width: 118px; }
   .reference-table :is(th, td) { padding: 8px 5px; }
   .reference-table input { width: 68px; font-size: 16px; }
-  .reference-table tr > :nth-child(2) { min-width: 128px; left: auto; }
+  .reference-table :is(thead tr:first-child, tbody tr) > :nth-child(2) { min-width: 128px; position: static; }
 }
 
 .technology-processing { gap: 18px; }

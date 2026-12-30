@@ -351,18 +351,18 @@ test("scales only the selected basic product and retains its mass across tabs", 
   expect(fetchCatalogExport).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Справочные данные"));
   const table = await screen.findByRole("table", { name: "Состав продуктов до и после обработки" });
-  expect(table.rows).toHaveLength(3);
-  const values = row => Array.from(table.rows[row].cells, cell => cell.textContent.trim());
+  expect(table.rows).toHaveLength(4);
+  const values = row => Array.from(table.rows[row + 1].cells, cell => cell.textContent.trim());
   expect(values(1).slice(3, 8)).toEqual(["79", "21,00 ⓘ", "21,00 ⓘ", "2", "0"]);
   const mass = screen.getByLabelText("Масса продукта, г — Картофель");
   expect(mass).toHaveValue("100");
   fireEvent.change(mass, { target: { value: "250,0" } });
-  expect(values(1).slice(3)).toEqual(["197,5", "52,50 ⓘ", "21,00 ⓘ", "5", "0", "—", "—", "200"]);
+  expect(values(1).slice(3, 11)).toEqual(["197,5", "52,50 ⓘ", "21,00 ⓘ", "5", "0", "—", "—", "200"]);
   expect(values(2).slice(3, 6)).toEqual(["88", "12,00 ⓘ", "12,00 ⓘ"]);
   for (const group of ["Минеральные вещества", "Витамины", "Прочие вещества"]) {
     fireEvent.click(screen.getByRole("button", { name: group }));
   }
-  expect(table.rows[0].cells).toHaveLength(24);
+  expect(table.rows[2].cells).toHaveLength(24);
   expect(values(1)).toEqual(expect.arrayContaining(["7,5", "35", "0,25"]));
   fireEvent.click(screen.getByText("Ввод данных"));
   fireEvent.click(screen.getByText("Справочные данные"));
@@ -377,11 +377,11 @@ test("handles missing water, zero values and invalid masses separately", async (
   render(<TechnologyPage />);
   fireEvent.click(screen.getByText("Справочные данные"));
   const table = await screen.findByRole("table");
-  expect(Array.from(table.rows[1].cells).slice(3, 7).map(cell => cell.textContent)).toEqual(["—", "—", "—", "1"]);
-  expect(table.rows[2].cells[4]).toHaveTextContent("0,00");
+  expect(Array.from(table.rows[2].cells).slice(3, 7).map(cell => cell.textContent)).toEqual(["—", "—", "—", "1"]);
+  expect(table.rows[3].cells[4]).toHaveTextContent("0,00");
   fill("Масса продукта, г — А", "-10");
   expect(screen.getByText("Введите массу больше нуля")).toBeVisible();
-  expect(table.rows[1].cells[6]).toHaveTextContent("—");
+  expect(table.rows[2].cells[6]).toHaveTextContent("—");
 });
 
 test("compares each processing mass with the preceding stage of the same sequence", async () => {
@@ -522,12 +522,12 @@ test("chooses one processing method and shows amounts for the full cooked portio
   const open = () => fireEvent.click(screen.getByLabelText("Вид обработки — Картофель"));
   expect(screen.getByLabelText("Вид обработки — Морковь")).toBeDisabled();
   open();
-  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "вар" } });
+  fireEvent.change(screen.getByRole("searchbox", { name: "Поиск обработки" }), { target: { value: "вар" } });
   expect(screen.queryByText("Мойка")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Варка" }));
-  expect(table.rows).toHaveLength(5);
+  expect(table.rows).toHaveLength(6);
   fill("Масса продукта, г — Картофель", "250");
-  const cooked = table.rows[2].cells;
+  const cooked = table.rows[3].cells;
   expect(cooked[2]).toHaveTextContent("225");
   expect(cooked[3]).toHaveTextContent("200*");
   expect(cooked[4]).toHaveTextContent("48,75");
@@ -535,17 +535,61 @@ test("chooses one processing method and shows amounts for the full cooked portio
   expect(cooked[6]).toHaveTextContent("11,25");
   expect(cooked[7].textContent).toBe("0");
   expect(cooked[8]).toHaveTextContent("35*");
-  expect(table.rows[3].cells[2]).toHaveTextContent("↓ −25−10 %");
-  expect(table.rows[3].cells[5]).toHaveTextContent("п. п.");
-  expect(table.rows[3].cells[7]).toHaveTextContent("0—");
-  expect(table.rows[4]).toHaveTextContent("Морковь");
+  expect(table.rows[4].cells[2]).toHaveTextContent("↓ −25−10 %");
+  expect(table.rows[4].cells[5]).toHaveTextContent("п. п.");
+  expect(table.rows[4].cells[7]).toHaveTextContent("0—");
+  expect(table.rows[5]).toHaveTextContent("Морковь");
   open();
   fireEvent.click(screen.getByRole("button", { name: "Мойка" }));
-  expect(table.rows[2].cells[2]).toHaveTextContent("312,5");
+  expect(table.rows[3].cells[2]).toHaveTextContent("312,5");
   fireEvent.click(screen.getByText("Ввод данных"));
   fireEvent.click(screen.getByText("Справочные данные"));
-  expect((await screen.findByRole("table")).rows[2].cells[2]).toHaveTextContent("312,5");
+  expect((await screen.findByRole("table")).rows[3].cells[2]).toHaveTextContent("312,5");
   open();
   fireEvent.click(screen.getByRole("button", { name: "Без обработки" }));
-  expect(screen.getByRole("table").rows).toHaveLength(3);
+  expect(screen.getByRole("table").rows).toHaveLength(4);
+});
+
+test("filters products independently of group visibility and keeps the view while switching tabs", async () => {
+  const vegetables = { id: 1, name: "Овощи" };
+  const roots = { id: 10, name: "Корнеплоды" };
+  fetchCatalogExport.mockResolvedValue({ items: [
+    { id: 1, name: "Свёкла", type: vegetables, subtype: roots, is_complex: 0, macros: { water_g: 86 } },
+    { id: 2, name: "Морковь", type: vegetables, subtype: roots, is_complex: 0 },
+    { id: 3, name: "Картофель", type: vegetables, subtype: { id: 11, name: "Клубнеплоды" }, is_complex: 0 },
+    { id: 4, name: "Молоко", type: { id: 2, name: "Молочные" }, subtype: { id: 20, name: "Молоко" }, is_complex: 0 },
+  ] });
+  render(<TechnologyPage />);
+  fireEvent.click(screen.getByText("Справочные данные"));
+  const table = await screen.findByRole("table");
+  const sub = () => screen.getByRole("combobox", { name: "Подгруппа" });
+  expect(sub()).toBeDisabled();
+  fireEvent.click(screen.getByText("Как читать таблицу"));
+  expect(screen.getByText(/Зелёная строка/)).toBeVisible();
+  fill("Масса продукта, г — Свёкла", "150");
+  fill("Группа", "1");
+  expect(within(sub()).queryByText("Молоко")).toBeNull();
+  fill("Подгруппа", "10");
+  expect(table.tBodies).toHaveLength(2);
+  fill("Поиск продукта", " СВЕк ");
+  expect(screen.getByText("Показано продуктов — 1 из 4")).toBeVisible();
+  fireEvent.click(within(table.tHead).getByRole("button", { name: "Макронутриенты" }));
+  expect(table.tHead.rows).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Витамины" }));
+  expect(table.tHead.rows).toHaveLength(2);
+  expect(table.tHead.rows[1].cells).toHaveLength(5);
+  expect(table.tBodies[0].rows[0].cells).toHaveLength(14);
+  fireEvent.click(screen.getByText("Ввод данных"));
+  fireEvent.click(screen.getByText("Справочные данные"));
+  expect(await screen.findByLabelText("Масса продукта, г — Свёкла")).toHaveValue("150");
+  expect(sub()).toHaveValue("10");
+  expect(screen.getByLabelText("Поиск продукта")).toHaveValue(" СВЕк ");
+  expect(screen.getByRole("button", { name: "Витамины" })).toHaveAttribute("aria-expanded", "true");
+  fill("Группа", "2");
+  expect(sub()).toHaveValue("");
+  expect(screen.getByText(/Продукты не найдены/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Сбросить" }));
+  expect(screen.getByRole("table").tBodies).toHaveLength(4);
+  expect(screen.getByLabelText("Масса продукта, г — Свёкла")).toHaveValue("150");
+  expect(screen.getByRole("button", { name: "Витамины" })).toHaveAttribute("aria-expanded", "true");
 });

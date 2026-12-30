@@ -3,21 +3,16 @@ import Popover from "@mui/material/Popover";
 import { fetchCatalogExport } from "../../api/products";
 import { getReferenceProcessing } from "../../api/technology";
 import ProcessingResults, { MethodMenu } from "./ProcessingResults";
-import { ALL_COLUMNS } from "../../config/column";
+import { ReferenceGuide, ReferenceHead, NutrientCells } from "./ReferenceTable";
 import { normalizeProduct } from "../../utils/normalize";
 import { parseRuNumber } from "../../utils/number";
 import { formatNumber, formatCalculatedPercent as fixed } from "./technologyFormat";
 
-const groups = {
-  "Макронутриенты": ["protein_g", "fats_g", "carbs_g", "fiber_g", "energy_kcal"],
-  "Минеральные вещества": ["ash_g", "na_mg", "k_mg", "ca_mg", "mg_mg", "p_mg", "fe_mg"],
-  "Витамины": ["beta_carotene_mg", "b1_mg", "b2_mg", "pp_mg", "c_mg"],
-  "Прочие вещества": ["organic_acids_g"],
-};
-const columns = Object.fromEntries(ALL_COLUMNS.map(col => [col.key, col]));
+const emptyFilters = { search: "", group: "", subgroup: "" };
+const normalize = text => text.trim().toLowerCase().replaceAll("ё", "е");
 const collator = new Intl.Collator("ru", { numeric: true });
 
-const ProductRow = React.memo(function ProductRow({ product, drafts, keys, explain }) {
+const ProductRow = React.memo(function ProductRow({ product, drafts, visible, explain }) {
   const { id, name } = product;
   const [draft, setDraft] = useState(() => drafts.get(id) ?? { input: "100" });
   const { input, methodId } = draft;
@@ -46,7 +41,7 @@ const ProductRow = React.memo(function ProductRow({ product, drafts, keys, expla
       </button>}</td>;
   }
 
-  return <>
+  return <tbody>
     <tr>
       <th scope="row">{name}</th>
       <td><button className="reference-method" type="button" aria-label={"Вид обработки — " + name}
@@ -64,20 +59,53 @@ const ProductRow = React.memo(function ProductRow({ product, drafts, keys, expla
         () => `Масса продукта × (100 − вода в 100 г) / 100 = ${formatNumber(mass)} × (100 − ${formatNumber(water)}) / 100 = ${fixed(dryMass)} г`)}
       {dryCell(dryPct, "Массовая доля сухих веществ",
         () => `(100 − вода в 100 г) / 100 × 100 % = (100 − ${formatNumber(water)}) / 100 × 100 % = ${fixed(dryPct)} %`)}
-      {keys.map(key => <td key={key}>{formatNumber(scale(parseRuNumber(product[key])))}</td>)}
+      <NutrientCells visible={visible}>{key =>
+        <td key={key}>{formatNumber(scale(parseRuNumber(product[key])))}</td>
+      }</NutrientCells>
     </tr>
     {method && mass != null && <ProcessingResults product={product} method={method} mass={mass}
-      dryMass={dryMass} dryPct={dryPct} keys={keys} explain={explain} />}
-  </>;
+      dryMass={dryMass} dryPct={dryPct} visible={visible} explain={explain} />}
+  </tbody>;
 });
 
 export default function ReferenceProducts({ drafts }) {
   const [products, setProducts] = useState(null);
   const [failed, setFailed] = useState(false);
-  const [visible, setVisible] = useState(["Макронутриенты"]);
+  const [visible, setVisible] = useState(() => drafts.get("visible") ?? ["Макронутриенты"]);
+  const [filters, setFilters] = useState(() => drafts.get("filters") ?? emptyFilters);
   const [help, setHelp] = useState(null);
-  const keys = useMemo(() => Object.keys(groups)
-    .filter(group => visible.includes(group)).flatMap(group => groups[group]), [visible]);
+  const { group, subgroup, search } = filters;
+  const { types, subtypes } = useMemo(() => {
+    const types = new Map();
+    const subtypes = new Map();
+    for (const product of products ?? []) {
+      if (product.typeId != null) types.set(String(product.typeId), product.typeName);
+      if (group && String(product.typeId) === group && product.subtypeId != null) {
+        subtypes.set(String(product.subtypeId), product.subtypeName);
+      }
+    }
+    const sorted = items => [...items].sort((a, b) => collator.compare(a[1], b[1]));
+    return { types: sorted(types), subtypes: sorted(subtypes) };
+  }, [products, group]);
+  const matches = useMemo(() => {
+    const query = normalize(search);
+    return products?.filter(item => (!group || String(item.typeId) === group)
+      && (!subgroup || String(item.subtypeId) === subgroup)
+      && (!query || normalize(item.name).includes(query)));
+  }, [products, group, subgroup, search]);
+
+  function filter(patch) {
+    const next = { ...filters, ...patch };
+    drafts.set("filters", next);
+    setFilters(next);
+  }
+
+  function toggle(name) {
+    const next = visible.includes(name) ? visible.filter(item => item !== name) : [...visible, name];
+    drafts.set("visible", next);
+    setVisible(next);
+  }
+
   useEffect(() => {
     if (failed) return;
     const controller = new AbortController();
@@ -104,28 +132,35 @@ export default function ReferenceProducts({ drafts }) {
   if (!products.length) return <p>В справочнике нет базовых продуктов.</p>;
   return <section className="technology-panel">
     <h2>Состав продуктов до и после обработки</h2>
-    <small>Выберите обработку для сравнения всей порции до и после приготовления. Нажмите на результат, чтобы увидеть расчёт.
-      В строке «Изменение» сверху показана разница в единицах столбца (для доли СВ — в п. п.), снизу — в процентах от исходного значения.</small>
-    <small>* Если коэффициент потерь отсутствует, расчёт сохраняет исходное количество вещества. Звёздочка отмечает и зависимые от него результаты. Прочерк означает, что значение не определено.</small>
-    <div className="technology-actions technology-tabs" role="group" aria-label="Группы столбцов">
-      {Object.keys(groups).map(group => {
-        const open = visible.includes(group);
-        return <button key={group} type="button" aria-pressed={open}
-          onClick={() => setVisible(open ? visible.filter(item => item !== group) : [...visible, group])}>
-          <span aria-hidden="true">{open ? "▾ " : "▸ "}</span>{group}
-        </button>;
-      })}
+    <div className="reference-filters">
+      <label className="technology-field">Поиск продукта
+        <input type="search" placeholder="Например, картофель" value={search}
+          onChange={event => filter({ search: event.target.value })} />
+      </label>
+      <label className="technology-field">Группа
+        <select value={group} onChange={event => filter({ group: event.target.value, subgroup: "" })}>
+          <option value="">Все группы</option>
+          {types.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </label>
+      <label className="technology-field">Подгруппа
+        <select disabled={!group} value={subgroup} onChange={event => filter({ subgroup: event.target.value })}>
+          <option value="">Все подгруппы</option>
+          {subtypes.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </label>
+      <button type="button" disabled={!group && !subgroup && !search} onClick={() => filter(emptyFilters)}>Сбросить</button>
+    </div>
+    <div className="reference-info">
+      <small role="status">Показано продуктов — {matches.length} из {products.length}</small>
+      <ReferenceGuide />
     </div>
     <div className="technology-table-wrap reference-scroll" tabIndex={0}>
       <table className="technology-table reference-table" aria-label="Состав продуктов до и после обработки">
-        <thead><tr>
-          <th scope="col">Продукт</th><th scope="col">Вид обработки</th><th scope="col">Масса, г</th><th scope="col">Вода, г</th>
-          <th scope="col" className="reference-dry">Масса СВ, г</th>
-          <th scope="col" className="reference-dry" title="Массовая доля сухих веществ">МД СВ, %</th>
-          {keys.map(key => <th scope="col" key={key} title={columns[key].tooltip}>{columns[key].shortLabel ?? columns[key].label}</th>)}
-        </tr></thead>
-        <tbody>{products.map(product => <ProductRow key={product.id} product={product} drafts={drafts} keys={keys} explain={setHelp} />)}</tbody>
+        <ReferenceHead visible={visible} toggle={toggle} />
+        {matches.map(product => <ProductRow key={product.id} product={product} drafts={drafts} visible={visible} explain={setHelp} />)}
       </table>
+      {!matches.length && <p className="reference-empty">Продукты не найдены. Измените запрос или сбросьте фильтры.</p>}
     </div>
     {help && <Popover open anchorEl={help.anchor} onClose={() => setHelp(null)}
       anchorOrigin={{ vertical: "bottom", horizontal: "left" }}>
